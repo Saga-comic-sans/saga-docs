@@ -1,6 +1,6 @@
 # Status and limits
 
-**As of 2026-12-11 (PRD v0.3).**
+**As of 2026-12-11 (PRD v0.4).**
 
 ## Done
 
@@ -14,17 +14,21 @@
 | Visual identity v1.1 (green), logos, status, self-hosted fonts | [Brand](../Brand/00-README.md) |
 | UI design (Figma `saga-devfest`): Patients, Add column, ⌘K, Patient record, Resources, Analytics, Network, Workflows, Workflow builder, Settings | [PRD §13](../../PRD.md) |
 | Data model v2 aligned with the UI | [Data model](../Architecture/04-data-model.md) |
-| Product decisions D-01…D-17 | [Decision log](../Decisions/01-decision-log.md) |
+| Front-end built (Vite + React, mock data in the browser): sign-in, join, Patients, record, Resources, Analytics, Network, Workflows and builder, Assistant, Settings; EN/FR/AR (RTL); phones and tablets | `Saga-comic-sans/saga-core` `web/` |
+| Architecture and stack scaffolding: Go node, PostgreSQL, NATS JetStream leaf + hub over mTLS, PD (Raft, metadata only), dev PKI, Docker Compose for 3 hospitals | `saga-core/docs/architecture.md` |
+| Data model v3 aligned with the built front-end | [Data model](../Architecture/04-data-model.md) |
+| Product decisions D-01…D-22 | [Decision log](../Decisions/01-decision-log.md) |
 
 ## Not done (empty pages)
 
-- UI screens still to design or fix: hospital setup and department presets, roles editor, admission, emergency, lab, pharmacy, radiology, surgery, maternity; AI chat and Settings content come from another product (PRD Q-08…Q-10).
+- Front-end not wired to the node API (runs on mock data).
+- Back-end business logic: outbox/inbox, consumers, gRPC services, Raft (scaffolding only).
+- Screens not built: hospital setup and department presets, roles editor, admission, emergency, lab, pharmacy, radiology, surgery, maternity, public-health reports, templates and view builder (PRD Q-10).
 
-- Technical decisions: stack, consensus protocol, sync, key management, offline map.
+- Technical decisions doc in this repo (the stack is chosen in `saga-core`; see its ADRs).
 - Architecture: system overview, component wiring, security audit, network, consensus, hardware, production target.
 - All back-end, front-end and operations pages.
 - Diagrams.
-- No code.
 
 ## Known limits of the research
 

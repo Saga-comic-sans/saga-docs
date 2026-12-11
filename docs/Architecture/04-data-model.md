@@ -1,10 +1,26 @@
 # Data model — SAGA
 
-**Version 2, 2026-12-11: aligned with the UI** (Figma `saga-devfest`, page *ui*, frame *SAGA · Application screens*). Screens: Patients, Patients · Add column, Command palette, Patient record, Resources, Analytics, Network, Workflows, Workflow builder, Settings (8).
+**Version 3, 2026-12-11: aligned with the built front-end** (`Saga-comic-sans/saga-core`, `web/src/mocks/types.ts` and `web/src/api/`) and the `saga-core` architecture (`docs/architecture.md`, `nats-architecture.md`, `service-discovery.md`). Version 2 followed the Figma file `saga-devfest`.
 
 One hospital = one instance = one **Peer** (a *node*, e.g. `node-03`). Every other hospital, clinic, lab, pharmacy or authority is also a Peer. Users work **inside a department** (department switcher "Cardiology · CHU Alger"). Inter-hospital work runs through **workflows** that hospitals define, publish to the network and launch.
 
-UI tags: **[UI]** shown in a screen · **[UI-text]** only in screen text (screenshot not read, Figma rate limit) · **[model]** needed by the requirements, not shown in the UI yet.
+Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` architecture (back-end, planned) · **[model]** needed by the requirements, not built yet. Front-end names are given as `code` (e.g. `Hospital`, `NetworkRequest`) where they differ from the model names.
+
+## What changed from version 2
+
+| Change | Why (code) |
+|---|---|
+| **Single-writer ownership**: every record has a `home_peer_id`; only that peer writes it; others hold read-only replicas with `last_synced_at`. Entry `consensus_state` replaced by `sync_state`. Majority agreement (Raft) only for network metadata (**Member** record) | `docs/architecture.md` core rules |
+| **Sync envelope**: every inter-hospital change is an **Event** in an **Outbox** row, delivered once through an **Inbox** row; ids are UUID v7, ordering uses a hybrid logical clock (`hlc`) | `docs/architecture.md`, `nats-architecture.md` |
+| **Member** (network membership: addresses, CA fingerprint, approved/revoked, lease) and **Invite** (6-digit join code) | `service-discovery.md`, `/join` |
+| **AssistantThread / AssistantMessage / AssistantSource** | `/assistant` |
+| **Actor** gains `phone`, `title`, `shift`, `last_active_at`, `network_admin`; **Role** is a fixed list in the demo | Settings › Members |
+| **Preferences** and **NodeSettings** as built | Settings |
+| FieldDefinition type `checkbox`; Patient status `transfer`; Vitals with range and state | Patients, record |
+| Resource status `on_loan`, `level`; WorkflowDefinition `code`, `description`, `nearest_first`, `max_responders`, `response_minutes`, `escalate_to`, block `approval`, resource kinds `records`, `staff`; field types `text`, `number`, `select`, `date` | Resources, workflow builder |
+| WorkflowRun status as built: `pending`, `accepted`, `declined`, `fulfilled`, `expired`; `direction` incoming/outgoing | Workflows › Incoming / Outgoing |
+| Analytics: request funnel and requests per hospital | Analytics |
+| Integration kept as **[model]** (not built) | Settings |
 
 ## What changed from version 1
 
@@ -32,6 +48,9 @@ UI tags: **[UI]** shown in a screen · **[UI-text]** only in screen text (screen
 | `created_by`, `created_at`, `updated_at` | Authorship |
 | `version` | Incremented on every change |
 | `custom` | JSON of custom-field values (see FieldDefinition) |
+| `home_peer_id` | The only peer allowed to write this record (single writer) [arch] |
+| `last_synced_at` | On replicas: when the copy was last updated from the home peer; drives the stale flag [arch] |
+| `hlc` | Hybrid logical clock of the last change; orders events without trusting wall clocks [arch] |
 
 ## Organisation and people
 
@@ -40,20 +59,33 @@ UI tags: **[UI]** shown in a screen · **[UI-text]** only in screen text (screen
 |---|---|
 | `node_id` | `node-03`; shown in mono everywhere |
 | `name`, `kind` | `CHU Oran`; kind `chu`, `eph`, `ehs`, `epsp`, `clinic`, `lab`, `pharmacy`, `dsp`, `semep`, `insp`, `cnas`, `civil_status`, `pch`, `blood_centre`, `ipa`, `protection_civile` |
-| `tier` | `primary` (hospital, consensus member) · `secondary` (clinic, lab, pharmacy) · `authority` (reports only) |
+| `tier` | `primary` (hospital: home peer of its records, votes on membership) · `secondary` (clinic, lab, pharmacy) · `authority` (reports only) |
 | `wilaya`, `lat`, `lng` | Map (MapLibre + OpenStreetMap, cached for offline) |
-| `status` | `online` · `syncing` · `offline` (legend: This hospital / Online / Syncing / Offline / Sync link) |
+| `status` | `local` (this hospital) · `online` · `syncing` · `offline` (filter: All / Online / Issues) |
 | `latency_ms`, `last_sync_at`, `last_seen_at`, `sync_progress` | `42 ms`, `last sync 1 min ago`, `syncing 64%`, `last seen 3 h ago` |
-| `public_key`, `endpoint` | Identity and address |
+| `city` | `Oran` |
+| `public_key`, `endpoint` | Identity and address; see **Member** for the network view [arch] |
 | `is_self` | "this hospital" / "you" |
-| `role_coordinator` | True if the peer is the network coordinator (escalation target) [UI-text] |
+| `role_coordinator` | True if the peer is the network coordinator (one escalation target) [model] |
 
-Derived for the hospital card: free beds, blood units per group, ventilators (from that peer's **shared** Resources) and "Shares N resources · M workflows with you".
+Derived for the hospital card (front-end `Hospital`): `beds {free, total}`, `oNegUnits`, `ventilators`, `sharedResources`, `sharedWorkflows`, `departments` (from that peer's **shared** Resources and published workflows).
+
+### Member — network membership record (metadata, agreed by majority) [arch]
+| Field | Notes |
+|---|---|
+| `node_id` | Must match the name in the node's certificate |
+| `grpc_addr`, `nats_addr`, `pd_addr` | Addresses peers dial |
+| `ca_fingerprint` | Fingerprint of the node's intermediate CA |
+| `status` | `approved` · `revoked` |
+| `lease_expires_at` | Liveness lease |
+
+Stored by the metadata service (PD, Raft). Never holds patient data. Nodes cache the last known list and keep working without quorum. Settings › Network and sync › Trusted nodes is a view of it.
 
 ### Unit — department [UI]
 | Field | Notes |
 |---|---|
-| `name` | `Cardiology` |
+| `name` | `Cardiology`. Demo: fixed `cardiology`, `emergency`, `icu`, `pediatrics`, `maternity`, `surgery`, `oncology` [UI] |
+| `head`, `beds`, `floor` | `Dr. Yacine Haddad`, `64`, `Building B · floor 2` [UI] |
 | `parent_id` | Optional hierarchy |
 | `wards` | Locations inside the department: `Cardio A`, `Cardio B`, `ICU`, `Step-down`, `Day hospital` (Location entity below) |
 | `head_actor_id` | Chef de service [model] |
@@ -72,7 +104,10 @@ Derived for the hospital card: free beds, blood units per group, ventilators (fr
 | `name`, `email`, `initials`, `avatar` | `Dr. Y. Haddad` |
 | `home_peer_id` | Guests come from another peer |
 | `memberships` | Units the actor can switch to (department switcher) |
-| `on_call` | For workflow SMS paging [UI-text] |
+| `title`, `phone` | Profile |
+| `shift` | `on_shift` · `on_call` · `off`; on-call people get workflow SMS |
+| `last_active_at` | Members list |
+| `network_admin` | "Make network admin": manages members and hospital settings |
 | `guest_until` | Temporary access [model] |
 | `public_key` | Signs entries |
 
@@ -80,17 +115,23 @@ Derived for the hospital card: free beds, blood units per group, ventilators (fr
 | Field | Notes |
 |---|---|
 | `actor_id`, `peer_id` | |
-| `org_role` | `owner` (manages team and hospital settings) · `member` |
+| `org_role` | `owner` · `member` [model]; the built UI uses `Actor.network_admin` instead (PRD Q-14) |
 | `unit_ids`, `role_ids` | Clinical roles per department |
 
-### Role [model]
+### Role [UI: fixed list · model: permissions]
 | Field | Notes |
 |---|---|
-| `name` | `Head of blood bank`, `On-call doctor`, attending physician, nurse, biologist, pharmacist, transfer officer, DPO |
+| `name` | Built list: `Attending physician`, `Resident`, `Head nurse`, `Nurse`, `Head of blood bank`, `Biomedical engineer`, `Pharmacist`, `Administrator`. Workflow executor roles are free text (`Intensivist`, `On-call doctor`) [model: transfer officer, biologist, DPO] |
 | `permissions` | `{action, object_type, scope}`; actions `create`, `read`, `edit`, `sign`, `share`, `launch_workflow`, `answer_workflow`, `manage_schema`, `manage_workflows` |
 
-### Preferences [UI-text]
-`actor_id`, `language` (ar, fr, en), `region` (date and number format), `theme` (light, dark), notification channels.
+### Preferences [UI]
+`actor_id`, `locale` (`en`, `fr`, `ar`; Arabic is RTL), `theme` (`light`, `dark`, saved on the device), `notify_critical` (always on), `notify_requests`, `notify_records` (comments and mentions), `digest` (`off`, `daily`, `weekly`).
+
+### NodeSettings [UI]
+`hospital_name`, `node` (`node-03`), `sync_interval_sec`, `share_by_default` (new free beds and idle equipment offered to the network), `offline_mode` (demo: simulate a network outage).
+
+### Invite and credentials [UI]
+**Invite**: `peer_id`, `node`, `code` (6 digits), `email`, `role`, `unit_id`, `expires_at` [model], `used_at`. **Credential**: password (≥ 12 characters at join), second factor (security key or authenticator app, required for record access). **Session**: device, signed-in at, last seen (Settings › Security › Active sessions).
 
 ## Patients
 
@@ -100,7 +141,7 @@ Derived for the hospital card: free beds, blood units per group, ventilators (fr
 |---|---|
 | `unit_id` | Schema owner |
 | `key`, `label` | `cnas_no`, `CNAS no.` |
-| `type` | `text` · `number` · `date` · `select` · `person` · `file` |
+| `type` | `text` · `number` · `date` · `select` · `person` · `file` · `checkbox` |
 | `options` | For `select` |
 | `format` | Optional mask, e.g. `## #### #### ##` |
 | `required` | "New patients cannot be saved without it" |
@@ -108,7 +149,7 @@ Derived for the hospital card: free beds, blood units per group, ventilators (fr
 | `position`, `visible` | Column order; Columns menu |
 | `system` | True for built-in columns (MRN, Patient, Age · Sex, Blood, Ward · Bed, Attending, Status, Allergies) |
 
-Values are stored in `Subject.custom[unit_id][key]`. Only fields with `share_with_network = true` leave the node.
+Values are stored in `Subject.custom[unit_id][key]`. Only fields with `share_with_network = true` leave the node. Seeded custom field: `cnas` (`CNAS no.`, number, format `## #### #### ##`, shared). Built-in columns can be hidden, not removed.
 
 ### Subject — the patient [UI]
 | Field | Notes |
@@ -120,6 +161,7 @@ Values are stored in `Subject.custom[unit_id][key]`. Only fields with `share_wit
 | `allergies` | List of **Allergy** |
 | `identity_status` | `provisional` · `verified` · `disputed` [model] |
 | `merged_into_id` | After reconciling duplicates [model] |
+| `phone`, `wilaya` | Contact and origin [UI] |
 | `custom` | Per-department custom values (e.g. CNAS no.) |
 
 ### Allergy [UI]
@@ -129,13 +171,13 @@ Values are stored in `Subject.custom[unit_id][key]`. Only fields with `share_wit
 | Field | Notes |
 |---|---|
 | `subject_id`, `unit_id` | |
-| `status` | `admitted` · `outpatient` · `critical` · `observation` · `discharged` · `transfer` (tabs with counts on Patients) |
+| `status` | `admitted` · `critical` · `observation` · `outpatient` · `transfer` · `discharged` (tabs with counts on Patients) |
 | `summary` | Second line in the table: "Admitted 2 Dec · chest pain", "Post-op day 2 · CABG", "Transferred from CHU Oran", "Awaiting transfer → EPH Blida" |
 | `attending_id` | `Dr. Y. Haddad` |
 | `location_id`, `bed_resource_id` | `Cardio B · 12B` |
 | `admitted_at`, `discharged_at` | |
 | `reason` | Reason for admission |
-| `diagnosis_icd10` | `I21.4 NSTEMI` (Top diagnoses) |
+| `diagnosis` | `{code, label}`: `I21.4`, `NSTEMI` (Top diagnoses); `Pending diagnosis` at admission |
 | `flow` | Timestamps `arrived_at`, `triaged_at`, `treatment_at`, `admitted_at`, `discharged_at` (Patient flow today: Waiting, Triage, In treatment, Admitted, Discharged, with medians) |
 | `from_peer_id`, `to_peer_id` | Transfers |
 
@@ -149,7 +191,7 @@ One per Subject per Unit. Header: name, sex · age · department · bed, MRN, al
 | `tabs` | Dossier · Timeline · Files |
 | `saved_at`, `synced_at` | "Saved on this node · synced 3 s ago" |
 
-Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not stored; edits are stored as Entry versions.
+Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not stored; edits are stored as Entry versions. Built: the dossier is one rich-text document (`recordHtml`); each save makes a new version (`v15 · live`); **Restore** copies an old version into a new one.
 
 ### Entry — a recorded fact (record section, note, result, form) [UI]
 | Field | Notes |
@@ -163,15 +205,15 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 | `share_scope` | `local` · `shared` · `restricted` |
 | `visible_to` | For `restricted` |
 | `legal_basis` | `care_team` · `consent` · `legal_duty` · `public_interest` |
-| `consensus_state` | `local`, `pending`, `agreed`, `rejected` |
-| `synced_at` | Stale flag |
+| `sync_state` | `local` (only here) · `replicated` (copy of the home peer's version) · `pending` (correction proposed to the home peer, not committed) · `returned` (based on an old version) |
+| `last_synced_at` | Stale flag |
 
 **Prescription rows** [UI]: `medication`, `dose` (`2.5 mg`), `frequency` (`Once daily`, `SC every 12 h`), `prescribed_by`, `prescribed_at`. A dose change is a new version and an activity item ("changed Bisoprolol from 1.25 mg to 2.5 mg").
 **Lab result** [UI]: `test` (`Troponin I`), `value`, `unit`, `section` (`Biochemistry`), `received_at`.
-**Vitals** [UI]: `taken_at` and measurements.
+**Vitals** [UI]: `taken_at` and per measurement `label`, `value`, `unit`, `range` (reference), `state` (`normal` · `watch` · `critical`).
 
 ### Comment [UI]
-`record_id`, `section_entry_id` ("on Clinical notes"), `author_id`, `body`, `mentions` (`@Dr. Haddad`), `parent_id` (replies), `resolved`.
+`record_id`, `section` ("on Clinical notes"), `author_id`, `body`, `mentions` (`@Dr. Haddad`), `replies` (or `parent_id`), `resolved` [model]. Comments travel with the record when it is shared.
 
 ### File [UI]
 `record_id`, `name`, `mime`, `size`, `hash`, `uploaded_by`. Record "Files" tab; also FieldDefinition type `file`.
@@ -182,8 +224,8 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 | `record_id` or `subject_id` | |
 | `peer_id` | `CHU Oran` |
 | `mode` | `read_only` (UI) · `read_write` [model] |
-| `purpose` | "for second opinion" |
-| `expires_at` | "expires in 6 days" |
+| `purpose` | "for second opinion" [model: not in the built share dialog, PRD Q-15] |
+| `expires_at` | Built default: 7 days |
 | `legal_basis`, `granted_by` | |
 | `status` | `active`, `expired`, `revoked` |
 
@@ -200,10 +242,12 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 | `name`, `code` | `Ventilator · Hamilton C3`, `VEN-ICU-02` (mono) |
 | `tracking` | `unit` (one bed, one device) · `quantity` (blood units, drug stock) |
 | `quantity`, `quantity_unit` | `8 units` |
-| `safety_stock` | `Safety stock: 10 units` → "Below safety stock", "Low stock" (Alert red) |
-| `status` | `available` · `in_use` · `ready` · `maintenance` · `low_stock` · `reserved` |
+| `safety_stock` | Front-end `threshold`. `Safety stock: 10 units` → "Below safety stock", "Low stock" (Alert red) |
+| `status` | `available` · `ready` · `in_use` · `maintenance` · `reserved` · `on_loan` · `low_stock` (set automatically when `quantity < safety_stock`) |
+| `group`, `level`, `level_label` | Grouping (`Beds · Cardio B`), fill level 0–100 %, `8 units` |
 | `availability_note` | `Occupied`, `Free`, `Idle`, `Battery 100%`, `Back 12 Dec`, `First expiry 18 Dec`, `Reserved for OR 3 at 14:00`, `Calibration due` |
-| `shared` | Toggle: offered to the network |
+| `shared` | Toggle: offered to the network; default from `NodeSettings.share_by_default` |
+| `loaned_to` | Peer, when `on_loan` |
 | `occupant_subject_id`, `since` | Bed 12B: "Amina Belkacem · since 2 Dec" |
 | `expiry`, `lot` | Pharmacy and blood |
 
@@ -223,49 +267,54 @@ KPI cards: Beds available `12 / 64` (81% occupied), Ventilators free `3 / 10`, O
 ### WorkflowDefinition — built in the Workflow builder, published to the network [UI]
 | Field | Notes |
 |---|---|
-| `name` | `Blood transfer request` |
+| `code`, `name`, `description` | `WF-014`, `Blood transfer request`, "when to use it" |
 | `defined_by_peer_id` | "Defined by" column |
 | `version`, `status` | `Draft · v3`; `draft` · `active` · `archived`; History |
 | `published_at` | "Publish to network" replicates the definition to peers |
-| `blocks`, `edges`, `layout` | Canvas graph (block positions) |
+| `blocks`, `edges`, `layout` | Canvas graph: nodes `{id, kind, x, y}`, kinds `trigger`, `executors`, `data`, `resource`, `targets`, `danger`, `approval`, `notify`, `response` |
+| `runs` | Launch count |
 
 Blocks:
 | Block | Fields |
 |---|---|
 | **Trigger** | `kind` `manual`; `launch_from` `workflows`, `patient_record`, `command_palette` |
 | **Executors** | `roles` (`Head of blood bank`, `On-call doctor`), `scope` (`any_department_this_hospital`) |
-| **Required data** | Form fields `{label, type, required}`: `Patient MRN` Text req., `Blood type` Select req., `Units` Number req., `Clinical note` Text |
-| **Resource** | `resource_ref` (`O− packed red cells`, Blood bank), `quantity_from` field (`Units`), `reserve_on` `accept` |
-| **Targets** | `mode` `chosen` · `all` · `nearest`; `peer_ids`; `first_n_accept` ("7 hospitals · first 3 to accept respond") |
-| **Danger level** | `low` (answer within 24 h) · `medium` (4 h) · `high` (1 h, paged on call) · `critical` (10 min, then escalate) |
+| **Required data** | Form fields `{id, label, type, required, options}`, types `text` · `number` · `select` · `date`: `Patient MRN` Text req., `Blood type` Select req., `Units` Number req., `Clinical note` Text |
+| **Resource** | `resource_kind` (`bed`, `equipment`, `blood`, `pharmacy`, `records`, `staff`), `resource_ref` (`O− packed red cells`, Blood bank), `quantity_from` field (`Units`), `reserve_on` `accept` |
+| **Targets** | `targets` `all` or list of `peer_ids`; `nearest_first`; `max_responders` 1, 2, 3 or 5 ("first 3 to accept") |
+| **Danger level** | `low` (answer within 24 h) · `medium` (4 h) · `high` (1 h, paged on call) · `critical` (10 min, then escalate); `response_minutes` |
+| **Approval** | Optional approval before sending [UI block, settings shared with Danger] |
 | **On response** | `accepted` → actions (`reserve_units`, `notify_requester`); `declined` → `ask_next_hospital` |
-| **Escalation** | `enabled`, `after` (`10 min`), `to` (`network_coordinator`) |
-| **Notify** | `sms_on_call_executors` (at every target hospital), `banner_all_hospitals` (shows on every screen until answered) |
+| **Escalation** | `escalate`, after `response_minutes`, `escalate_to` (`Network coordinator`, `Director of the hospital`, `Regional health office`) |
+| **Notify** | `notify_sms` (on-call executors at every target hospital), `banner` (every screen of all hospitals until answered; Critical only) |
 
-Built-in definitions shipped as templates cover the 24 documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO report, birth/death declaration, mass-casualty alert).
+Built-in definitions shipped as templates cover the 24 documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO report, birth/death declaration, mass-casualty alert). Seeded in the front-end: WF-014 Blood transfer request, WF-011 ICU patient transfer, WF-009 Ventilator loan, WF-007 Second opinion on imaging, WF-005 Pharmacy stock exchange, WF-003 Mass casualty alert, WF-016 Organ donor coordination (PRD Q-13), WF-002 Dialysis slot request.
 
-### WorkflowRun — one launch (formerly Request) [UI]
+### WorkflowRun — one launch (front-end `NetworkRequest`) [UI]
 | Field | Notes |
 |---|---|
 | `definition_id`, `definition_version` | |
 | `launched_by`, `launched_from` | Workflows, patient record, ⌘K |
 | `from_unit_id`, `from_peer_id` | |
 | `subject_id`, `episode_id` | When patient-related |
-| `data` | Values of the Required-data fields |
+| `title`, `detail` | "CHU Oran requests 4 units of O− packed red cells" |
+| `direction` | `incoming` · `outgoing` (relative to this node) |
+| `data` | Values of the Required-data fields (front-end `values`; `response` holds the answer note) |
 | `danger`, `due_at` | From danger level |
 | `targets` | Resolved peers |
-| `status` | `draft` → `queued` (offline) → `sent` → `answered` → `done`; `escalated`, `cancelled`, `expired` |
+| `status` | Built: `pending` ("Waiting") → `accepted` · `declined` → `fulfilled`; `expired`. Model adds `queued` (offline), `escalated`, `cancelled` |
+| `responder`, `responded_at` | First answer, shown in Outgoing |
 | `parent_id` | Forward chain |
 | `legal_basis` | Required to leave the node |
 | `recorded_after`, `channel` | Agreed by phone/paper during outage [model] |
 
-Workflows list tabs: **Waiting for your answer** (incoming), All incoming, Active, Draft, Archived; columns Defined by, Resource, Danger, Targets.
+Workflows page tabs: **Workflows** (definitions), **Incoming** (runs waiting for this hospital's answer; count on the nav), **Outgoing**, **History**.
 
 ### Response — one target's answer [UI]
 `run_id`, `peer_id`, `responder_id`, `decision` (`accepted` · `declined` · `no_answer`), `reason` (mandatory when declined), `answered_at`, `reserved_movement_id`.
 
 ### Notification [UI]
-`actor_id` or `peer_id`, `channel` (`in_app` bell · `sms` · `banner`), `run_id`, `text`, `sent_at`, `read_at`, `delivered`.
+`actor_id` or `peer_id`, `kind` (`request`, `alert`, `record`, `sync`, `system`), `channel` (`in_app` bell · `sms` · `banner`), `run_id`, `title`, `body`, `href` (link to the screen), `at`, `read`.
 
 ## Audit, settings, customisation
 
@@ -277,10 +326,19 @@ Workflows list tabs: **Waiting for your answer** (incoming), All incoming, Activ
 | `from`, `to` | Settings · Activity columns "Action / From / To"; record activity "changed Bisoprolol from 1.25 mg to 2.5 mg" |
 | `prev_hash`, `hash`, `signature` | Tamper-evident chain |
 
-Record "Activity" tab and Settings "Activity" are filtered views of Event.
+Record "Activity" tab (kinds `edit`, `lab`, `share`, `sync`, `admit`, `comment`, `transfer`) and Settings › Audit log (`actor`, `action`, `target`, `at`, `node`) are filtered views of Event.
 
-### Integration [UI-text]
-`kind` (`webhook`), `url`, `secret`, `status` (`connected`, `disconnected`), owner-only; **Delivery** log `{integration_id, event_id, status, attempt, at}`. Webhook payloads must not contain patient data unless a ShareGrant or legal basis allows it.
+### Sync envelope, Outbox and Inbox [arch]
+Every change that leaves a node is an event with `event_id` (UUID v7), `origin` (peer), `aggregate`, `aggregate_id`, `version`, `hlc`, `type`, `schema_version`, `data`.
+- **Outbox** row: written in the same transaction as the business change; the relay publishes it (message id = `event_id`, so the broker drops duplicates).
+- **Inbox** row: `event_id` recorded when the event is applied; an event already in the inbox is skipped. Ack after commit.
+- Reads of another hospital's record go to its home peer with a deadline; on failure the local replica is used and shown with `last_synced_at`.
+
+### AssistantThread / AssistantMessage / AssistantSource [UI]
+**AssistantThread**: `title`, `created_at`, `updated_at`, `subject_id` (when asked from a record), `messages`. **AssistantMessage**: `role` (`user`, `assistant`), `text`, `at`, `sources`. **AssistantSource**: `kind` (`patient`, `resource`, `hospital`, `request`), `id`, `label`, `sub`. Local to the node, never replicated; an answer that uses patients writes an Event `asked the assistant about`.
+
+### Integration [model]
+`kind` (`webhook`), `url`, `secret`, `status` (`connected`, `disconnected`), owner-only; **Delivery** log `{integration_id, event_id, status, attempt, at}`. Webhook payloads must not contain patient data unless a ShareGrant or legal basis allows it. Not in the built Settings.
 
 ### Template — custom record type ("custom table") [model]
 As v1: rows are Entries; `fields`, `workflow`, `share_scope_default`, `system`. Not in the UI yet; custom **columns** (FieldDefinition) are.
@@ -292,7 +350,7 @@ Tabs, filters (`All wards`, `All statuses`, `Any attending`), `Columns`, `Group 
 Replaces "Module". A preset creates a Unit with its locations, patient schema (FieldDefinitions), record sections (Entry templates), resources and starter workflows. Presets are listed in the catalogue below. Installing presets is not shown in the UI yet.
 
 ## Search (⌘K) [UI]
-Searches local data and network: **Patients**, **Records & results**, **Across the network** (Subjects held by other peers: "Shared read-only · admission 2024" or "Request access · offline node"), **Actions** (New patient `N`, Switch department `D`, Launch workflow `W`). Footer: "6 of 7 hospitals reachable". Scope toggle: this hospital / All hospitals. Network results return only what ShareGrants or legal basis allow.
+Searches local data and network: **Patients**, **Records & results**, **Across the network** (Subjects held by other peers: "Shared read-only · admission 2024" or "Request access · offline node"; hospitals by name or city), **Resources**, **Workflows**, **Actions** (New patient, Switch department, Launch workflow, Ask the assistant). Matches name, MRN and CNAS no. Footer: "6 of 7 hospitals reachable". Scope toggle: this hospital / All hospitals. Network results return only what ShareGrants or legal basis allow.
 
 ## Analytics (derived, no new storage) [UI]
 | Widget | Source |
@@ -305,7 +363,9 @@ Searches local data and network: **Patients**, **Records & results**, **Across t
 | Patient flow today with medians | Episode `flow` |
 | Top diagnoses | Episode `diagnosis_icd10` |
 | Alerts ("ICU is full · 2 transfer requests sent") | Resource + WorkflowRun |
-Period: Weekly / Monthly / Yearly. Export report.
+| Request funnel: received, accepted, fulfilled, within deadline | WorkflowRun `status`, `responded_at` vs `due_at` |
+| Requests sent and received per hospital | WorkflowRun `direction`, peers |
+Period: Weekly / Monthly / Yearly. Export report (CSV).
 
 ## Relations
 
@@ -335,6 +395,9 @@ erDiagram
   WORKFLOW_RUN ||--o{ NOTIFICATION : sends
   WORKFLOW_RUN |o--o{ WORKFLOW_RUN : forwards
   EVENT }o--|| ACTOR : by
+  PEER ||--|| MEMBER : listed_as
+  ACTOR ||--o{ ASSISTANT_THREAD : asks
+  ASSISTANT_THREAD }o--o| SUBJECT : about
 ```
 
 ## FHIR mapping
@@ -354,6 +417,8 @@ erDiagram
 | Notification | Communication |
 | Event | AuditEvent, Provenance |
 | FieldDefinition | Extension definitions (StructureDefinition) |
+| AssistantThread | none (local only, never exchanged) |
+| Member | Endpoint (network metadata) |
 
 ## Rules
 
@@ -362,10 +427,12 @@ erDiagram
 3. Peer `tier` caps access: `secondary` only sees runs and entries addressed to it; `authority` only receives reports.
 4. Offline: runs stay `queued`, shared entries `pending`; synced by `id` on reconnection (no duplicates). Edits are saved on the local node first ("Saved on this node").
 5. Identity conflict on sync → `identity_status = disputed` until a human merges.
-6. Only `primary` peers take part in consensus on shared entries.
+6. **Single writer**: only a record's `home_peer_id` writes it. Other peers propose corrections as workflow runs; the home peer commits them in arrival order; a version is final once the home peer commits it. Network membership (Member) is the only state agreed by majority (Raft).
 7. Custom fields leave the node only if `share_with_network = true`.
 8. A ShareGrant expires automatically at `expires_at`; reads after expiry are denied and logged.
-9. Declining a WorkflowRun requires a reason; unanswered runs escalate at `due_at` if the definition says so.
+9. Declining a WorkflowRun requires a reason; unanswered runs escalate at `due_at` to `escalate_to` if the definition says so.
+10. Every outgoing change goes through the Outbox and every incoming one through the Inbox: exactly-once effect, no blocking call to another hospital for a write.
+11. The assistant reads only this node's data and never sends it out.
 
 ## Case coverage
 
@@ -421,7 +488,7 @@ Views: `staff` (table), `audit` (table), `reports_due` (list, request type=repor
 | `forward_escalate` `[ext]` | Forward refused request to another peer or DSP | Request `parent_id` |
 | `broadcast` `[ext]` | Alert to many peers (mass casualty, outbreak) | Request `alert` |
 | `capacity_publish` `[ext]` | Publish free beds per unit kind | Peer `capacity` |
-| `shared_file` `[ext]` | Patient's shared entries from all peers, version, consensus state, stale flag | Entry |
+| `shared_file` `[ext]` | Patient's shared entries from all peers, version, sync state (`replicated`, `pending`), home peer, stale flag | Entry |
 | `identity_reconcile` | Resolve disputed / duplicate subjects | Subject |
 | `sync_status` | Online peers, queue length, last sync | Peer, Request |
 

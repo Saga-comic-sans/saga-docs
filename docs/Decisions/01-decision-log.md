@@ -22,7 +22,12 @@
 | D-15 | 2026-12-11 | Custom **columns** on the department patient schema, with an explicit "share with network" flag | UI Add column; minimisation by default |
 | D-16 | 2026-12-11 | Record sharing with another hospital is **read-only, with purpose and expiry** | UI patient record activity; Loi 18-07 minimisation |
 | D-17 | 2026-12-11 | Item merged into Resource (unit or quantity tracking) | UI shows one Resources table for beds, equipment, blood and pharmacy |
+| D-18 | 2026-12-11 | Keep the **assistant**, running on the node only, answering from node data with cited sources, every patient lookup audited | Built in `saga-core/web`; brief forbids sending patient data to AI tools |
+| D-19 | 2026-12-11 | **Single-writer ownership**: each record's home hospital alone accepts and orders its changes; others hold read-only replicas. Majority agreement (Raft) only for network metadata | `saga-core/docs/architecture.md`: a partitioned hospital must keep writing |
+| D-20 | 2026-12-11 | Hospitals join with a certificate signed by the network's trust root; staff join a node with an invite code and a security key | `saga-core` ADR-001…003; built `/join` |
+| D-21 | 2026-12-11 | Escalation target chosen per workflow: network coordinator, director of the hospital, or regional health office | Built workflow builder |
+| D-22 | 2026-12-11 | Demo departments fixed: Cardiology, Emergency, Intensive care, Pediatrics, Maternity, Surgery, Oncology | Built front-end |
 
 ## Technical decisions
 
-None yet.
+Recorded in `saga-core/docs/adr/` (ADR-001 offline root CA with one intermediate per node, ADR-002 certificate-based auto-approval, ADR-003 seeds in the provisioning bundle, ADR-004 WireGuard optional).
