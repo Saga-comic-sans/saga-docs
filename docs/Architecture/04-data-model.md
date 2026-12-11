@@ -288,7 +288,7 @@ Blocks:
 | **Escalation** | `escalate`, after `response_minutes`, `escalate_to` (`Network coordinator`, `Director of the hospital`, `Regional health office`) |
 | **Notify** | `notify_sms` (on-call executors at every target hospital), `banner` (every screen of all hospitals until answered; Critical only) |
 
-Built-in definitions shipped as templates cover the 24 documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO report, birth/death declaration, mass-casualty alert). Seeded in the front-end: WF-014 Blood transfer request, WF-011 ICU patient transfer, WF-009 Ventilator loan, WF-007 Second opinion on imaging, WF-005 Pharmacy stock exchange, WF-003 Mass casualty alert, WF-016 Organ donor coordination (PRD Q-13), WF-002 Dialysis slot request.
+Built-in definitions shipped as templates cover the 24 documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO report, birth/death declaration, mass-casualty alert). Seeded in the front-end: WF-014 Blood transfer request, WF-011 ICU patient transfer, WF-009 Ventilator loan, WF-007 Second opinion on imaging, WF-005 Pharmacy stock exchange, WF-003 Mass casualty alert, WF-016 Maternal or newborn transfer (D-26), WF-002 Dialysis slot request.
 
 ### WorkflowRun — one launch (front-end `NetworkRequest`) [UI]
 | Field | Notes |

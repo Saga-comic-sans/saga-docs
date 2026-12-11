@@ -38,7 +38,7 @@
 | 0.2 | 2026-12-11 | Team + Claude | Product named SAGA (D-10), visual identity added (`docs/Brand/`), clinical status colours (D-11) |
 | 0.3 | 2026-12-11 | Team + Claude | Aligned with the UI (Figma `saga-devfest`): department context, custom patient columns, patient record (co-editing, comments, versions, sign, share with expiry), resources with sharing and loans, user-defined workflows (builder, danger levels, escalation), network map, ⌘K, analytics, settings. Visual identity v1.1 (green accent). New areas PAT, REC, RES, WFL, SRCH, ANA, SET (§8.16–§8.22); D-12…D-17; Q-08…Q-12 |
 | 0.4 | 2026-12-11 | Team + Claude | Aligned with the **built front-end** (`saga-core/web`, Vite + React on mock data) and the `saga-core` architecture. Agreement on the shared file is now **single-writer ownership by the home hospital**; network metadata is agreed by majority (D-19). New area AST (local assistant, §8.23); sign-in and join with invite code; settings rebuilt for hospitals (members, node, sync, trusted nodes, audit); workflow launch, incoming/outgoing runs and starter workflows; analytics request funnel; Arabic RTL, phones and tablets. D-18…D-22; Q-08, Q-09, Q-12 resolved; Q-13…Q-16 |
-| 0.5 | 2026-12-11 | Team + Claude | Q-14 resolved (D-23: configurable roles, after API integration), Q-15 resolved (D-24: share purpose and expiry), Q-16 resolved (D-25, NG-10: record voting out of scope now). Current focus: wire the web app to the node API |
+| 0.5 | 2026-12-11 | Team + Claude | Q-14 resolved (D-23: configurable roles, after API integration), Q-15 resolved (D-24: share purpose and expiry), Q-16 resolved (D-25, NG-10: record voting out of scope now). Current focus: wire the web app to the node API; Q-13 resolved (D-26: WF-016 becomes Maternal or newborn transfer) |
 
 ---
 
@@ -434,7 +434,7 @@ Primitive names (Peer, Unit, Actor, Role, Subject, Episode, Request, Entry, Reso
 - **FR-WFL-010 [S]** Notify: SMS to on-call executors at every target hospital; for **Critical** workflows only, a banner on every screen of all hospitals until answered.
 - **FR-WFL-011 [M]** The system shall version definitions (`Draft · v3`), keep history, allow a test run, and publish a definition to the network.
 - **FR-WFL-012 [M]** The system shall show tabs **Workflows** (definitions: active, draft, archived; filter by danger level; columns code, name, defined by, resource, danger, targets, runs), **Incoming** (runs waiting for this hospital's answer, with a count on the nav), **Outgoing** (runs this hospital launched) and **History**; and let users archive and restore definitions.
-- **FR-WFL-013 [M]** The system shall ship starter workflows for the documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO, birth/death declaration, mass-casualty alert). These replace the fixed Request types of FR-NET-004 as editable definitions. The demo ships: WF-014 Blood transfer request (Critical), WF-011 ICU patient transfer (High), WF-009 Ventilator loan (High), WF-007 Second opinion on imaging (Medium), WF-005 Pharmacy stock exchange (Low), WF-003 Mass casualty alert (Critical), WF-016 Organ donor coordination (Critical, see Q-13), WF-002 Dialysis slot request (Medium).
+- **FR-WFL-013 [M]** The system shall ship starter workflows for the documented cases (transfer, referral, sample, opinion, blood, loan, PCH order, CNAS approval, MDO, birth/death declaration, mass-casualty alert). These replace the fixed Request types of FR-NET-004 as editable definitions. The demo ships: WF-014 Blood transfer request (Critical), WF-011 ICU patient transfer (High), WF-009 Ventilator loan (High), WF-007 Second opinion on imaging (Medium), WF-005 Pharmacy stock exchange (Low), WF-003 Mass casualty alert (Critical), WF-016 Maternal or newborn transfer (Critical, D-26), WF-002 Dialysis slot request (Medium).
 - **FR-WFL-014 [M]** The system shall launch a workflow from a dialog that asks for its required data and lets the user send to all allowed hospitals or choose some; the run gets a deadline from the danger level.
 - **FR-WFL-015 [M]** A run shall have status `Waiting`, `Accepted`, `Declined`, `Fulfilled` or `Expired`, with responder, answer time and an optional answer note; the requester is notified of each answer.
 
@@ -677,7 +677,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | Q-10 | Hospital setup, department presets, roles editor and the admission, emergency, lab, pharmacy, radiology, surgery and maternity screens are not designed. Design them, or cover the brief's operations through Patients + Record + Resources + Workflows? | Team | Day 1 |
 | Q-11 | Dark-mode tokens beyond background and text are not defined in visual identity v1.1 | Designer | Before P4 |
 | Q-12 | ~~Who receives escalations?~~ → **resolved** by D-21 (per workflow). Still open: which peer plays "network coordinator" | Team | Before P2 |
-| Q-13 | Starter workflow WF-016 *Organ donor coordination* contradicts D-09 (organ transplant out of scope). Keep it as a demo of a critical records workflow, or remove it? | Team | Now |
+| Q-13 | ~~WF-016 Organ donor coordination contradicts D-09~~ → **resolved** by D-26: replaced by Maternal or newborn transfer | Team | — |
 | Q-14 | ~~Fixed staff roles or configurable Roles?~~ → **resolved** by D-23: configurable roles, after API integration | Tech lead | — |
 | Q-15 | ~~Add purpose and expiry to the share dialog?~~ → **resolved** by D-24: yes | Frontend | — |
 | Q-16 | ~~Is single-writer enough, or show hospitals voting on a record?~~ → **resolved** by D-25: voting wanted later, out of scope now (NG-10) | Team | — |
@@ -713,6 +713,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | D-23 | 2026-12-11 | **Configurable staff roles** (Role with permissions) are the target model; the front-end's fixed role list and network-admin flag are temporary. Roles editor, permissions and department assignment come after the web app is wired to the node API | Team: current focus is API integration |
 | D-24 | 2026-12-11 | The share dialog asks for a **purpose** and an **expiry date** (default 7 days) | FR-REC-009; Loi 18-07 minimisation |
 | D-25 | 2026-12-11 | **Hospitals voting on a record** (multi-hospital agreement on one patient record) is wanted for a later demo, but out of scope now; D-19 single-writer stays the model | Team; NG-10 |
+| D-26 | 2026-12-11 | Starter workflow WF-016 becomes **Maternal or newborn transfer** (in utero or neonatal transfer to a higher-level unit); organ donor coordination removed | D-09 (transplant out of scope); documented case: 2025 perinatal protocol |
 
 ---
 
