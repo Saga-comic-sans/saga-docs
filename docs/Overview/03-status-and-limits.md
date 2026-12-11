@@ -21,16 +21,9 @@
 | Data model v3 aligned with the built front-end | [Data model](../Architecture/04-data-model.md) |
 | Product decisions D-01…D-22 | [Decision log](../Decisions/01-decision-log.md) |
 
-## Not done (empty pages)
+## Now
 
-- Front-end not wired to the node API (runs on mock data).
-- Back-end business logic: outbox/inbox, consumers, gRPC services, Raft (scaffolding only).
-- Screens not built: hospital setup and department presets, roles editor, admission, emergency, lab, pharmacy, radiology, surgery, maternity, public-health reports, templates and view builder (PRD Q-10).
-
-- Technical decisions doc in this repo (the stack is chosen in `saga-core`; see its ADRs).
-- Architecture: system overview, component wiring, security audit, network, consensus, hardware, production target.
-- All back-end, front-end and operations pages.
-- Diagrams.
+Wire the web app to the node API: modules, migrations and endpoints in `saga-core/docs/api.md` and `saga-core/backend/db/migrations/`.
 
 ## Known limits of the research
 

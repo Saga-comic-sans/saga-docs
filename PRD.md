@@ -5,7 +5,7 @@
 | Product | **SAGA** (D-10). Code: `Saga-comic-sans/saga-core`. Docs: `Saga-comic-sans/saga-docs`. Visual identity: `docs/Brand/` |
 | Document status | **DRAFT v0.5, for team review** |
 | Owner | Product lead: TBD · Tech lead: TBD |
-| Approvers | Whole team (sign-off table in §20) |
+| Approvers | Whole team (sign-off table in §18) |
 | Created / updated | 2026-12-11 |
 | Context | DevFest Algiers 2026, **Challenge 01: "Resilient Hospital Infrastructure for Algeria"** (track: Healthcare Technology & Distributed Systems) |
 | Related docs | This PRD is the **what and why**, technology-neutral (D-08). Entity fields, module manifests and FHIR mapping: [`docs/Architecture/04-data-model.md`](docs/Architecture/04-data-model.md). The **how** (stack, consensus protocol, sync, deployment): `docs/technical-decisions.md` (to write, TD-##). Built front-end and architecture: `saga-core` (`web/`, `docs/architecture.md`). Domain research: [`reports/Algerian hospital internal operations.md`](reports/Algerian%20hospital%20internal%20operations.md), [`reports/Algerian hospital ecosystem communication.md`](reports/Algerian%20hospital%20ecosystem%20communication.md). |
@@ -18,14 +18,11 @@
   - `NFR-<CAT>-###` non-functional requirement
   - `SC-###` success criterion
   - `AC-…` acceptance criterion
-  - `Q-##` open question
   - `D-##` product decision
-  - `R-##` risk
   - `A-##` assumption · `C-##` constraint
   - Technical decisions use `TD-##` in the technical-decisions doc.
 - Priority uses **MoSCoW**: `[M]` Must, `[S]` Should, `[C]` Could, `[W]` Won't (this time). Functional requirements use **EARS** syntax; acceptance criteria use **Given/When/Then**.
 - Evidence tags from the research: **[D]** documented in an Algerian source, **[A]** team assumption to verify in a pilot.
-- `[NEEDS CLARIFICATION: …]` marks open items. Agents must stop and ask; they must not guess.
 - **When technology changes, edit the technical-decisions doc, not this PRD.** Edit the PRD only when product behaviour, a requirement, a success criterion or a product constraint changes.
 
 ---
@@ -36,9 +33,9 @@
 |---|---|---|---|
 | 0.1 | 2026-12-11 | Team + Claude | First full draft, built from the two research reports, the challenge brief and `docs/Architecture/04-data-model.md` |
 | 0.2 | 2026-12-11 | Team + Claude | Product named SAGA (D-10), visual identity added (`docs/Brand/`), clinical status colours (D-11) |
-| 0.3 | 2026-12-11 | Team + Claude | Aligned with the UI (Figma `saga-devfest`): department context, custom patient columns, patient record (co-editing, comments, versions, sign, share with expiry), resources with sharing and loans, user-defined workflows (builder, danger levels, escalation), network map, ⌘K, analytics, settings. Visual identity v1.1 (green accent). New areas PAT, REC, RES, WFL, SRCH, ANA, SET (§8.16–§8.22); D-12…D-17; Q-08…Q-12 |
-| 0.4 | 2026-12-11 | Team + Claude | Aligned with the **built front-end** (`saga-core/web`, Vite + React on mock data) and the `saga-core` architecture. Agreement on the shared file is now **single-writer ownership by the home hospital**; network metadata is agreed by majority (D-19). New area AST (local assistant, §8.23); sign-in and join with invite code; settings rebuilt for hospitals (members, node, sync, trusted nodes, audit); workflow launch, incoming/outgoing runs and starter workflows; analytics request funnel; Arabic RTL, phones and tablets. D-18…D-22; Q-08, Q-09, Q-12 resolved; Q-13…Q-16 |
-| 0.5 | 2026-12-11 | Team + Claude | Q-14 resolved (D-23: configurable roles, after API integration), Q-15 resolved (D-24: share purpose and expiry), Q-16 resolved (D-25, NG-10: record voting out of scope now). Current focus: wire the web app to the node API; Q-13 resolved (D-26: WF-016 becomes Maternal or newborn transfer) |
+| 0.3 | 2026-12-11 | Team + Claude | Aligned with the UI (Figma `saga-devfest`): department context, custom patient columns, patient record (co-editing, comments, versions, sign, share with expiry), resources with sharing and loans, user-defined workflows (builder, danger levels, escalation), network map, ⌘K, analytics, settings. Visual identity v1.1 (green accent). New areas PAT, REC, RES, WFL, SRCH, ANA, SET (§8.16–§8.22); D-12…D-17 |
+| 0.4 | 2026-12-11 | Team + Claude | Aligned with the **built front-end** (`saga-core/web`, Vite + React on mock data) and the `saga-core` architecture. Agreement on the shared file is now **single-writer ownership by the home hospital**; network metadata is agreed by majority (D-19). New area AST (local assistant, §8.23); sign-in and join with invite code; settings rebuilt for hospitals (members, node, sync, trusted nodes, audit); workflow launch, incoming/outgoing runs and starter workflows; analytics request funnel; Arabic RTL, phones and tablets. D-18…D-22 |
+| 0.5 | 2026-12-11 | Team + Claude | Decisions D-23…D-26 (configurable roles later, share purpose and expiry, record voting out of scope, WF-016 maternal or newborn transfer). Removed open questions, risks and the not-built list: the built front-end is the feature reference; work now is wiring it to the node API (`saga-core/docs/api.md`) |
 
 ---
 
@@ -539,7 +536,7 @@ Primitive names (Peer, Unit, Actor, Role, Subject, Episode, Request, Entry, Reso
 | NFR-INT-005 | Interaction | Responsive: desktop, tablet and phone (bottom dock and compact header on phones); Arabic mirrors the layout (RTL). |
 | NFR-FLEX-001 | Flexibility | New department = configuration (module preset), not code. Portable to other MENA hospitals by changing presets and forms. |
 | NFR-FLEX-002 | Flexibility | Runs on one modest on-premises server per hospital and standard PCs/tablets on the LAN. *(Minimum power and hardware: TD.)* |
-| NFR-MAINT-001 | Maintainability | Every `[M]` requirement covered by an automated test or a demo-checklist step (§21). |
+| NFR-MAINT-001 | Maintainability | Every `[M]` requirement covered by an automated test or a demo-checklist step (§19). |
 | NFR-LIC-001 | Licensing | Open-source components, permissive licences on the core path. |
 
 ---
@@ -594,7 +591,6 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | Command palette | ⌘K | All | Search groups and actions · shortcuts sheet `?` | FR-SRCH |
 | Print | browser print | All | Record (print styles); fiche d'évacuation, fiche de réception, lettre d'orientation not built | FR-NET-013, FR-REC-011 |
 
-**Not in the UI yet:** hospital setup and department presets (FR-ADM-001..004; the seven departments are fixed), roles editor, permissions and department assignment (FR-ADM-006, D-23; after API integration; roles are a fixed list for now), admission desk, emergency, surgery, maternity, laboratory, pharmacy and radiology screens (FR-ADT, EMR, SUR, MAT, LAB, PHA, RAD), record pending/stale states and disputed identities (FR-SHF-007, FR-OFF-007), public health reports (FR-PUB), custom templates and view builder (FR-CUS-001..002), share purpose and expiry (FR-REC-009, D-24: to add), forward and recorded-after runs (FR-NET-006, FR-NET-012), integrations. See Q-10.
 
 ---
 
@@ -630,7 +626,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 - **A-06:** The NIN is available for most patients; emergencies may lack it.
 - **A-07:** Authorities (DSP, INSP, CNAS, civil status, PCH, IPA) are simulated peers in the demo.
 - **A-08:** The UI examples (CHU Alger as `node-03`, 8 hospitals, 7 departments, staff, patients, 8 starter workflows) are synthetic demo data, seeded in the browser by the front-end.
-- **A-09:** One hospital acts as **network coordinator** for escalations (shown in the workflow builder); how it is chosen is open (Q-12).
+- **A-09:** One hospital acts as **network coordinator** for escalations (shown in the workflow builder); how it is chosen is open.
 
 **Dependencies**
 
@@ -643,48 +639,10 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 - **C-02:** Loi 18-11 (secret médical, Art. 169 care team, Arts 38–39 MDO, Art. 177 record keeping), Loi 18-07 as amended by Loi 25-11 (sensitive data, consent, ANPDP interconnection authorisation, DPO, access log).
 - **C-03:** Synthetic data only; no patient data in AI tools.
 - **C-04:** Submission: repository + 4-page solution document + 3–5 min video; clean-install check.
-- **C-05:** `[NEEDS CLARIFICATION: hackathon schedule, team size and roles → Q-02]`
 
 ---
 
-## 17. Risks
-
-| ID | Risk | Likelihood / impact | Mitigation |
-|---|---|---|---|
-| R-01 | Over-building internal modules, under-building the distributed part (60% of the score) | H / H | Demo scope fixed in §20; Should/Could modules as presets with minimal screens |
-| R-02 | Consensus protocol too complex to finish | M / H | Single-writer records need no vote (D-19); Raft (proven library) only for membership metadata |
-| R-03 | Sync duplicates or lost updates in the demo | M / H | Global ids, idempotent delivery, automated outage test from day 1 |
-| R-04 | Custom templates/views eat build time | M / M | `[S]`; cut before any `[M]` |
-| R-05 | Legal claim challenged by jury (sharing between establishments) | M / M | Legal-basis field on every share; cite Art. 169 limits and ANPDP Art. 19; say "pilot requires ANPDP authorisation" |
-| R-06 | Forms do not match real Algerian practice | M / M | Label assumptions; field-interview list in research report §gaps |
-| R-07 | Clean-install fails for reviewers | M / H | Teammate runs README-only install before submission |
-
----
-
-## 18. Open questions
-
-| ID | Question | Owner | Due |
-|---|---|---|---|
-| Q-01 | ~~Product name and repository / org~~ → **resolved**: SAGA (D-10); org `Saga-comic-sans` | Team | — |
-| Q-02 | Hackathon schedule, team size and roles | Team lead | Now |
-| Q-03 | Which demo journey exactly: brief's example (referral → receiving admission → lab result for transfer) or emergency evacuation? | Team | Day 1 |
-| Q-04 | How many peers in the demo (3 hospitals + 1 clinic + 1 DSP?) | Team | Day 1 |
-| Q-05 | Access to challenge authors to validate assumptions (A-02, A-03)? | Team lead | Day 1 |
-| Q-06 | Clickable prototype first, or build directly? | Designer + frontend | Day 1 |
-| Q-07 | ~~Which peers take part in consensus for a given patient?~~ → **resolved** by D-19: the home peer alone; replicas go to peers with a care relationship (FR-SHF-002) | Tech lead | — |
-| Q-08 | ~~The *AI chat* screen is copied from a contracts product. The brief says never to put patient data into AI tools. Drop it, or limit it to a local model over non-patient documents (protocols, workflows)?~~ → **resolved** by D-18 | Team | — |
-| Q-09 | ~~Settings screens show contract content~~ → **resolved**: the built Settings are hospital settings (FR-SET) | Designer | — |
-| Q-10 | Hospital setup, department presets, roles editor and the admission, emergency, lab, pharmacy, radiology, surgery and maternity screens are not designed. Design them, or cover the brief's operations through Patients + Record + Resources + Workflows? | Team | Day 1 |
-| Q-11 | Dark-mode tokens beyond background and text are not defined in visual identity v1.1 | Designer | Before P4 |
-| Q-12 | ~~Who receives escalations?~~ → **resolved** by D-21 (per workflow). Still open: which peer plays "network coordinator" | Team | Before P2 |
-| Q-13 | ~~WF-016 Organ donor coordination contradicts D-09~~ → **resolved** by D-26: replaced by Maternal or newborn transfer | Team | — |
-| Q-14 | ~~Fixed staff roles or configurable Roles?~~ → **resolved** by D-23: configurable roles, after API integration | Tech lead | — |
-| Q-15 | ~~Add purpose and expiry to the share dialog?~~ → **resolved** by D-24: yes | Frontend | — |
-| Q-16 | ~~Is single-writer enough, or show hospitals voting on a record?~~ → **resolved** by D-25: voting wanted later, out of scope now (NG-10) | Team | — |
-
----
-
-## 19. Decision log (product decisions)
+## 17. Decision log (product decisions)
 
 | ID | Date | Decision | Rationale |
 |---|---|---|---|
@@ -709,7 +667,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | D-19 | 2026-12-11 | **Single-writer ownership**: each record's home hospital alone accepts and orders its changes; others hold read-only replicas with last sync time. Majority agreement (Raft) only for network metadata. Revises FR-SHF-006/007/009 | `saga-core/docs/architecture.md`: a partitioned hospital must keep writing (AP between hospitals) |
 | D-20 | 2026-12-11 | Hospitals join with a certificate signed by the network's trust root (signing is the approval); staff join a node with an invite code and a security key | `saga-core` ADR-001…003; built `/join` |
 | D-21 | 2026-12-11 | Escalation target is chosen per workflow: network coordinator, director of the hospital, or regional health office | Built workflow builder |
-| D-22 | 2026-12-11 | Demo departments are fixed: Cardiology, Emergency, Intensive care, Pediatrics, Maternity, Surgery, Oncology | Built front-end; presets later (Q-10) |
+| D-22 | 2026-12-11 | Demo departments are fixed: Cardiology, Emergency, Intensive care, Pediatrics, Maternity, Surgery, Oncology | Built front-end; presets later |
 | D-23 | 2026-12-11 | **Configurable staff roles** (Role with permissions) are the target model; the front-end's fixed role list and network-admin flag are temporary. Roles editor, permissions and department assignment come after the web app is wired to the node API | Team: current focus is API integration |
 | D-24 | 2026-12-11 | The share dialog asks for a **purpose** and an **expiry date** (default 7 days) | FR-REC-009; Loi 18-07 minimisation |
 | D-25 | 2026-12-11 | **Hospitals voting on a record** (multi-hospital agreement on one patient record) is wanted for a later demo, but out of scope now; D-19 single-writer stays the model | Team; NG-10 |
@@ -717,7 +675,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 
 ---
 
-## 20. Milestones and launch readiness
+## 18. Milestones and launch readiness
 
 | Phase | Exit criterion | Requirements covered |
 |---|---|---|
@@ -754,13 +712,13 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 
 ---
 
-## 21. Traceability
+## 19. Traceability
 
 Each `[M]` requirement is covered by at least one automated test or one demo-checklist step. Tests reference requirement IDs in their names (method: technical-decisions doc).
 
 ---
 
-## 22. Glossary
+## 20. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -785,7 +743,7 @@ Each `[M]` requirement is covered by at least one automated test or one demo-che
 
 ---
 
-## 23. References
+## 21. References
 
 - **Challenge:** DevFest Algiers 2026, Challenge 01 brief: `1. DevFest challenge - Hospital Infrastructure.pdf`.
 - **Research:**
