@@ -25,6 +25,7 @@ Four tiles and the space between them. Construction on a 100-unit square: two 44
 | All white on Red | App icon, splash screen, merchandise | `logo/saga-logo-white.svg` / `logo/saga-mark-white.svg` |
 | Stacked | Square spaces: login, badges, avatars | `logo/saga-logo-stacked-color.svg`, `-white`, `-ink` |
 | One colour Ink | Stamps, printed forms, fax, wristbands, single-ink print | `logo/saga-logo-ink.svg` |
+| App icon / avatar | White mark on Red, square (GitHub org avatar) | `logo/saga-avatar-red.svg`, `logo/saga-avatar-red.png` (500 px) |
 | Mark only | Favicon, tabs, table rows, small sizes | `logo/saga-mark-color.svg`, `-white`, `-ink` |
 
 ## Space and size
