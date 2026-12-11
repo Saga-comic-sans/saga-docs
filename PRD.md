@@ -1,0 +1,628 @@
+# PRD — SAGA: Resilient, Pluggable Hospital Information System and Peer Hospital Network (Algeria)
+
+| Field | Value |
+|---|---|
+| Product | **SAGA** (D-10). Code: `Saga-comic-sans/saga-core`. Docs: `Saga-comic-sans/saga-docs`. Visual identity: `docs/Brand/` |
+| Document status | **DRAFT v0.2, for team review** |
+| Owner | Product lead: TBD · Tech lead: TBD |
+| Approvers | Whole team (sign-off table in §20) |
+| Created / updated | 2026-12-11 |
+| Context | DevFest Algiers 2026, **Challenge 01: "Resilient Hospital Infrastructure for Algeria"** (track: Healthcare Technology & Distributed Systems) |
+| Related docs | This PRD is the **what and why**, technology-neutral (D-08). Entity fields, module manifests and FHIR mapping: [`docs/Architecture/04-data-model.md`](docs/Architecture/04-data-model.md). The **how** (stack, consensus protocol, sync, deployment): `docs/technical-decisions.md` (to write, TD-##). Domain research: [`reports/Algerian hospital internal operations.md`](reports/Algerian%20hospital%20internal%20operations.md), [`reports/Algerian hospital ecosystem communication.md`](reports/Algerian%20hospital%20ecosystem%20communication.md). |
+
+**How to read this document**
+
+- Requirement IDs are stable and are never renumbered:
+  - `US-#` user story
+  - `FR-<AREA>-###` functional requirement
+  - `NFR-<CAT>-###` non-functional requirement
+  - `SC-###` success criterion
+  - `AC-…` acceptance criterion
+  - `Q-##` open question
+  - `D-##` product decision
+  - `R-##` risk
+  - `A-##` assumption · `C-##` constraint
+  - Technical decisions use `TD-##` in the technical-decisions doc.
+- Priority uses **MoSCoW**: `[M]` Must, `[S]` Should, `[C]` Could, `[W]` Won't (this time). Functional requirements use **EARS** syntax; acceptance criteria use **Given/When/Then**.
+- Evidence tags from the research: **[D]** documented in an Algerian source, **[A]** team assumption to verify in a pilot.
+- `[NEEDS CLARIFICATION: …]` marks open items. Agents must stop and ask; they must not guess.
+- **When technology changes, edit the technical-decisions doc, not this PRD.** Edit the PRD only when product behaviour, a requirement, a success criterion or a product constraint changes.
+
+---
+
+## 1. Change history
+
+| Version | Date | Author | Change |
+|---|---|---|---|
+| 0.1 | 2026-12-11 | Team + Claude | First full draft, built from the two research reports, the challenge brief and `docs/Architecture/04-data-model.md` |
+
+---
+
+## 2. Summary (press-release style)
+
+> **Algiers, [demo day]:** SAGA gives every Algerian hospital its own information system that keeps working when the network, the power grid of a building, or a neighbouring department goes down, and lets hospitals exchange patient information directly with each other, with no central server.
+>
+> A hospital administrator installs only the modules the hospital needs: admission, emergency, wards, surgery, maternity, laboratory, pharmacy, radiology. Each module comes with ready-made forms and screens, and the administrator can add custom tables and views without code.
+>
+> When a patient must be transferred, the emergency doctor picks the nearest hospital that has the right specialty and free beds on a map, sends the transfer request with the lab result, and gets an answer with a reason. If the network is down, the request waits in the outbox and is sent automatically when the link returns, without duplicates.
+>
+> Every hospital keeps a copy of the patient records it is allowed to hold. Hospitals agree together on which version of a shared record is current, and every read, change and refusal is written to a tamper-evident audit trail.
+
+---
+
+## 3. Problem and context
+
+### 3.1 Problem statement (from the brief)
+
+Build a standalone system for **one representative Algerian hospital** covering admission and bed management, surgery, pharmacy, laboratory, radiology and administration, plus the operations the modelled workflows need (emergency intake, maternity). Essential work must continue when another part of the hospital or an outside service goes offline.
+
+At deployment, each hospital runs its own instance and participates as **an independent peer**. Peers must reach **consensus on the shared patient file** without a central authority. Clinics, independent labs and pharmacies join as secondary participants with limited access. A hospital going down must leave surviving hospitals able to retrieve the protected information they are authorised to use.
+
+Source: DevFest Algiers 2026 Challenge 01 brief (PDF, 11 pages).
+
+### 3.2 Evidence (Algeria, 2026)
+
+All facts are sourced in the two research reports.
+
+| Fact | Status |
+|---|---|
+| Inter-hospital evacuation is governed by Instruction 007/2006: doctor-to-doctor accord "par tout moyen", receiving director's accord, **fiche d'évacuation** and **fiche de réception**, registers at both ends | [D] primary text via thesis |
+| Ministerial note of 27 Oct 2026: transfer officer in every establishment, reasoned reply mandatory, "no bed in one service" no longer a valid refusal, DSP coordination | [D] press only |
+| Dec 2025 statement: 48 h maximum reply to urgent transfer requests; transfer requests arrive through "multiple, poorly coordinated channels" | [D] press |
+| Information moves on **paper carried by the patient, phone and fax**; no electronic exchange between hospitals confirmed | [D] |
+| National electronic medical record (DME) rollout announced with a 15 Nov 2026 deadline; no news found on whether it was met; interoperability "still a goal" | [D] press |
+| Notifiable diseases (MDO): weekly relevé service → SEMEP → DSP → INSP; CHU Constantine 2024: 98% of lab notifications > 1 week late | [D] |
+| Deaths in hospital notified to civil status within 24 h; births declared within 5 days (20 in the South) | [D] Ord. 70-20 |
+| No shared patient identifier on paper; NIN announced as the key of the DME | [D] |
+| Loi 18-11 Art. 169 allows sharing only within the care team; Loi 18-07 classes health data as sensitive and Art. 19 requires ANPDP authorisation to interconnect public files; Loi 25-11 requires a DPO and an access log per controller | [D] primary text |
+| No Algerian bed-availability system found; refusals for "no beds" recur 1998–2026 | [D] |
+
+### 3.3 Why now and why us
+
+- The ministry is digitising (DME, transfer platform announced) but **centrally**; a disaster or a cut link stops a central system. The brief explicitly asks for no central authority.
+- Transfers, referrals and lab results already follow written circuits (2006 instruction, 2025 perinatal protocol, MDO chain). We digitise **existing** forms and steps, not invent new ones.
+- One abstract model covers all 24 documented inter-establishment cases (D-03), so the system stays small.
+
+---
+
+## 4. Goals and success metrics
+
+### 4.1 Product goals
+
+- **G1:** One hospital runs its core operations reliably on its own, even when a department, the internet or a peer is down.
+- **G2:** Hospitals exchange transfers, referrals, results and reports **directly, peer to peer**, with an answer and a reason for every request.
+- **G3:** Peers agree on the shared patient file: who may propose, read or correct each entry, and which version is final.
+- **G4:** Every access and change is authorised, minimal and auditable (Loi 18-11, 18-07, 25-11).
+- **G5:** Each hospital installs only what it needs; adding a department or a form is configuration, not code.
+
+### 4.2 Success criteria (hackathon demo)
+
+| ID | Criterion | Target | How measured |
+|---|---|---|---|
+| SC-001 | Demo patient journey (referral → receiving admission → lab result → transfer) runs end to end across 2+ peers | 2 consecutive clean rehearsals, zero manual DB edits | Rehearsal checklist |
+| SC-002 | Department isolation: one department's service stopped, others keep working | All other modules usable | Demo step |
+| SC-003 | Hospital isolation: external link cut, local work continues; outgoing requests queued | 100% of queued requests delivered after reconnection, **0 duplicates** | Sync log |
+| SC-004 | Site failure: one peer stopped, another peer still reads the authorised shared entries | Authorised entries readable; unauthorised denied | Demo step |
+| SC-005 | Consensus: a shared-entry update proposed by one peer is agreed by the others | Final state identical on all online peers | Version hash comparison |
+| SC-006 | Unauthorised cross-hospital request denied and logged | Denied, Event written | Audit view |
+| SC-007 | Recovery time after reconnection | Report it honestly; aim ≤ 60 s for the demo dataset | Sync log timestamps |
+| SC-008 | Clean install from the README by a teammate | Instance + peers + demo journey + outage in ≤ 30 min | Clean-install check |
+
+### 4.3 Production success metrics (pilot, informative)
+
+- Median time from transfer request to reasoned answer (baseline: unmeasured; 48 h rule).
+- Share of transfers arriving with a complete fiche d'évacuation.
+- Repeated lab/imaging exams after transfer.
+- MDO notification delay (baseline CHU Constantine 2024).
+
+---
+
+## 5. Non-goals (Won't, this time)
+
+| ID | Non-goal | Why |
+|---|---|---|
+| NG-01 | Replacing the national DME or CNAS systems | We are interoperable (FHIR-mappable), not a replacement |
+| NG-02 | Central server, central identity provider or cloud dependency | Brief: no central authority; autonomy without internet |
+| NG-03 | Billing engine, HR payroll, procurement (marchés publics), maintenance | Not on the patient path; brief lists administration but judges focus on core operations |
+| NG-04 | Organ transplant matching | Not operational in Algeria; no documented workflow |
+| NG-05 | Runtime-generated SQL tables for custom entities | Custom tables are templates over Entry (D-05) |
+| NG-06 | Sharing custom (non-system) templates between peers | Other peers cannot interpret them (D-05) |
+| NG-07 | Real connection to DSP, INSP, CNAS, civil-status systems | No access; they are simulated peers of tier `authority` |
+| NG-08 | AI features on patient data | Brief: never put patient data into AI tools |
+| NG-09 | Native mobile apps | Web app on local network covers the need |
+
+---
+
+## 6. Users and stakeholders
+
+| Persona | Context | Primary needs | Surface |
+|---|---|---|---|
+| **P1 Hospital administrator** | Sets up the instance, often the "digitisation officer" | Install modules, units, roles, staff, templates, views, peers | Admin |
+| **P2 Admission agent** (bureau des entrées) | Central registrar, day hours | Register patient, admission number, beds, transfers, declarations | Admission |
+| **P3 Emergency doctor** | Urgences, 24 h, frequent evacuations | Triage, orders, transfer to nearest capable hospital | Emergency, Network |
+| **P4 Ward doctor / chef de service** | Clinical service | Consultations, notes, orders, discharge summary, opinion requests | Care ward |
+| **P5 Nurse / surveillant médical** | Ward | Beds, nursing acts, medication requests | Care ward |
+| **P6 Biologist / lab technician** | Lab | Worklist, specimens, verify and release results, external samples | Laboratory |
+| **P7 Pharmacist** | Hospital pharmacy | Requests, stock, dispensing, PCH orders, loans | Pharmacy |
+| **P8 Radiologist** | Imaging | Requests, schedule, reports | Radiology |
+| **P9 Surgeon / anaesthetist** | Bloc | Programme, readiness, operating report, handover | Surgery |
+| **P10 Midwife / obstetrician** | Maternity | Partogram, delivery, perinatal transfers | Maternity |
+| **P11 Transfer officer** | Per establishment (2026 note) | Inbox of transfer requests, answer with reason, escalate | Network |
+| **P12 DPO / auditor** | Loi 25-11 | Access log, processing register, integrity | Admin (audit) |
+| **P13 Secondary participant** (clinic, lab, pharmacy) | Limited access | Only requests addressed to them | Network (restricted) |
+| **P14 Jury** | Hackathon | Run it, break it, watch it recover | Demo + README |
+
+**Institutional stakeholders** (pitch, not integration now): Ministry of Health (DGSI), DSP of each wilaya, SEMEP, INSP, CNAS, ANPDP, PCH, Institut Pasteur, blood transfusion centres, Protection civile, SAMU.
+
+---
+
+## 7. User stories (prioritized, each independently testable)
+
+| ID | Priority | Story | Independent test |
+|---|---|---|---|
+| US-1 | P1 [M] | As an **administrator**, I want to create my hospital and install only the modules and features I need, so that the system matches my establishment. | Fresh instance: create hospital, install Admission + Emergency + Laboratory; only their menus appear. |
+| US-2 | P1 [M] | As an **administrator**, I want to define units, roles and permissions and invite staff, so that each person sees only what their job needs. | A nurse account cannot verify a lab result; the attempt is denied and logged. |
+| US-3 | P1 [M] | As an **admission agent**, I want to register or find a patient (provisional identity allowed), open a stay and assign a bed, so that care can start. | Register unknown patient → provisional identity, admission number, bed occupied on the bed board. |
+| US-4 | P1 [M] | As a **doctor**, I want to order a lab test and see its status and released result, so that I treat on verified data. | Order → specimen → result draft → verified → released; visible to the requesting unit only after release. |
+| US-5 | P1 [M] | As an **emergency doctor**, I want to find the nearest hospital with the needed specialty and free beds on a map and send a transfer request with the relevant entries, so that the patient goes to the right place. | Map ranks peers; request sent with fiche d'évacuation + lab result. |
+| US-6 | P1 [M] | As a **transfer officer**, I want to accept or refuse an incoming transfer with a mandatory reason, and forward or escalate a refused one, so that no patient is left without an answer. | Refuse without reason → blocked. Refuse with reason → sender sees reason; forward creates a linked request. |
+| US-7 | P1 [M] | As the **receiving admission agent**, I want the incoming patient pre-registered from the request and to issue the fiche de réception, so that both registers are complete. | Arrival recorded; sender's request moves to `done`; both registers show the transfer. |
+| US-8 | P1 [M] | As **staff of an isolated hospital**, I want to keep working locally and have outgoing requests queued and sent later without duplicates, so that an outage does not stop care. | Cut link, create 3 requests, reconnect: 3 delivered once each. |
+| US-9 | P1 [M] | As a **doctor at another hospital**, I want to read the patient's shared entries even if the originating hospital is down, if I am authorised, so that care continues. | Stop peer A; peer C reads replicated authorised entries; unauthorised entries denied. |
+| US-10 | P1 [M] | As **peers**, we want a shared-entry correction to be agreed and versioned with author and origin, so that everyone relies on the same version. | Correction proposed at B → agreed → same version id and hash on A, B, C. |
+| US-11 | P1 [M] | As a **DPO/auditor**, I want an append-only, tamper-evident log of every read, change, share and denial, so that access is accountable. | Altering an event breaks chain verification and names the event. |
+| US-12 | P2 [S] | As a **ward doctor**, I want to receive a referral and send a reply (contre-référence) to the referring doctor, so that the loop closes. | Referral in → consultation → reply entry delivered to sender peer. |
+| US-13 | P2 [S] | As a **surgeon**, I want to schedule a procedure, track readiness and room availability, and hand over to post-op, so that the bloc runs safely. | Booking on room; readiness checklist complete; handover request accepted by ward. |
+| US-14 | P2 [S] | As a **pharmacist**, I want to receive medication requests, track stock and dispensing, and make fulfilment status visible to care staff. | Request → dispensed; stock decremented; ward sees `done`. |
+| US-15 | P2 [S] | As a **radiologist**, I want to receive imaging requests, schedule exams, and release reports. | Request → booking → report released to requester. |
+| US-16 | P2 [S] | As a **midwife**, I want to follow labour, record the delivery, and transfer in utero or a newborn to a higher-level maternity with the shared transfer file. | Perinatal transfer request with level, reason, receiving accord. |
+| US-17 | P2 [S] | As an **administrator**, I want to create custom tables (templates) and dashboard views without code, so that local needs are covered. | New template "diabetes follow-up" + table view; rows versioned and audited. |
+| US-18 | P2 [S] | As a **hospital**, I want to publish free beds per unit kind and broadcast an alert in a mass-casualty event, so that peers can plan. | Capacity visible on peers' map; alert appears in all online peers' inbox. |
+| US-19 | P2 [S] | As an **admission agent**, I want to resolve a disputed identity after sync, so that one patient has one record. | Two subjects same NIN → `disputed` → merge → references follow. |
+| US-20 | P3 [C] | As a **SEMEP/admin user**, I want weekly MDO reports (including "néant") and urgent alerts sent to the DSP peer, and birth/death declarations to civil status, so that legal duties are met on time. | Weekly report generated; overdue declaration flagged. |
+| US-21 | P3 [C] | As a **pharmacist**, I want to order from the PCH and borrow from another hospital. | Supply request to PCH peer; loan creates two movements. |
+| US-22 | P3 [C] | As a **lab**, I want to send a sample to a reference lab (IPA) and receive the result back. | External service request; result entry received. |
+| US-23 | P3 [C] | As a **ward doctor**, I want to request a remote specialist opinion from another hospital. | Opinion request → reply entry. |
+
+---
+
+## 8. Functional requirements
+
+Areas:
+
+- `ADM` administration, modules, roles
+- `NET` peers, map, exchanges
+- `SHF` shared patient file and consensus
+- `OFF` isolation, queueing, reconciliation
+- `ADT` admission and beds
+- `EMR` emergency
+- `WRD` care ward
+- `SUR` surgery
+- `MAT` maternity
+- `LAB` laboratory
+- `PHA` pharmacy
+- `RAD` radiology
+- `PUB` public health and legal reports
+- `CUS` custom templates and views
+- `SEC` security, privacy, audit
+
+Primitive names (Peer, Unit, Actor, Role, Subject, Episode, Request, Entry, Resource, Booking, Item, Movement, Event, Template, View, Module) are defined in §12 and `docs/Architecture/04-data-model.md`.
+
+### 8.1 Administration (ADM)
+
+- **FR-ADM-001 [M]** The system shall let an administrator create the hospital (self Peer) with name, kind (CHU, EPH, EHS, EPSP, clinic), wilaya, coordinates and key pair.
+- **FR-ADM-002 [M]** The system shall let the administrator install, uninstall and toggle features of modules from a catalogue. Installing a module shall create only its templates, views, roles and unit kind.
+- **FR-ADM-003 [M]** WHEN a module is uninstalled, the system shall keep all its data and audit history and hide its screens.
+- **FR-ADM-004 [M]** The system shall enforce module dependencies (e.g. Surgery requires Admission).
+- **FR-ADM-005 [M]** The system shall let the administrator create units in a hierarchy and attach a head (chef de service).
+- **FR-ADM-006 [M]** The system shall let the administrator define roles as permissions `{action, object type, subtype, scope}` with actions create, read, verify, release, correct, share.
+- **FR-ADM-007 [M]** The system shall let the administrator invite actors, assign roles and units, and grant guest access with an expiry date.
+- **FR-ADM-008 [S]** The system shall ship default role presets per module (doctor, nurse, biologist, pharmacist, admission agent, transfer officer, DPO).
+
+### 8.2 Peers, map and exchanges (NET)
+
+- **FR-NET-001 [M]** The system shall keep a directory of Peers (saved contacts) with kind, tier (`primary`, `secondary`, `authority`), wilaya, coordinates, capabilities, published capacity, public key, address and online status.
+- **FR-NET-002 [M]** The system shall enrol a new peer only after an administrator verifies and approves its identity key. *(Enrolment procedure: TD.)*
+- **FR-NET-003 [M]** The system shall show peers on a map that works without internet (cached tiles or distance list fallback), ranked by distance, filterable by capability and free beds.
+- **FR-NET-004 [M]** The system shall model every exchange as a Request of type `transfer`, `referral`, `service`, `supply`, `approval`, `report`, `handover` or `alert`, addressed to an internal Unit or an external Peer, with the same lifecycle: `draft → queued → sent → received → accepted | refused → in_progress → done` (`cancelled`, `acknowledged` for reports and alerts).
+- **FR-NET-005 [M]** WHEN a Request is refused, the system shall require a reason.
+- **FR-NET-006 [M]** The system shall let a user forward or escalate a Request to another Peer, linking it to its parent.
+- **FR-NET-007 [M]** The system shall show, per Peer, the full history of Requests and Entries exchanged with it.
+- **FR-NET-008 [M]** The system shall provide an inbox and outbox with status, due date and queued state.
+- **FR-NET-009 [S]** The system shall let a hospital publish free beds per unit kind and show each peer's capacity with its age.
+- **FR-NET-010 [S]** The system shall let a user broadcast an `alert` to many peers; recipients acknowledge.
+- **FR-NET-011 [S]** WHEN a Request with a due date (e.g. 48 h urgent transfer reply) is unanswered at the due date, the system shall flag it and propose escalation.
+- **FR-NET-012 [S]** The system shall let a user record a Request agreed off-system (phone, paper, fax) after the fact, marked `recorded_after` with channel, author and time.
+- **FR-NET-013 [S]** The system shall print any Request and its Entries as the matching paper form (fiche d'évacuation, fiche de réception, lettre d'orientation).
+- **FR-NET-014 [M]** The system shall limit `secondary` peers to Requests addressed to them and their attached Entries, and `authority` peers to `report` Requests.
+
+### 8.3 Shared patient file and consensus (SHF)
+
+- **FR-SHF-001 [M]** Every Entry shall carry origin peer, author, version, previous version and `share_scope` (`local`, `shared`, `restricted`).
+- **FR-SHF-002 [M]** The system shall replicate `shared` Entries of a Subject to the primary peers that hold a care relationship with that Subject (sent or received a Request about them), and `restricted` Entries only to listed recipients.
+- **FR-SHF-003 [M]** The system shall link records to the right patient across peers using NIN first, then social-security number, then name + birth date; uncertain matches become `disputed`.
+- **FR-SHF-004 [M]** The system shall define per Entry template which roles and peer tiers may propose, read and correct it.
+- **FR-SHF-005 [M]** A correction shall create a new version; nothing is overwritten or deleted.
+- **FR-SHF-006 [M]** Shared-entry updates shall be agreed among `primary` peers before they become `agreed`; until then they are `pending` and shown as such.
+- **FR-SHF-007 [M]** The system shall show for each shared Entry its consensus state and whether the local copy may be stale.
+- **FR-SHF-008 [M]** The system shall keep agreed shared Entries readable at any surviving authorised peer when the originating peer is down.
+- **FR-SHF-009 [S]** WHEN two conflicting versions of the same Entry are proposed, the system shall keep both, mark the conflict, and require an authorised human to choose. *(Ordering rule: TD.)*
+
+### 8.4 Isolation and reconciliation (OFF)
+
+- **FR-OFF-001 [M]** Every module shall keep working on local data when external peers are unreachable.
+- **FR-OFF-002 [M]** Each department shall keep working when another department's service is stopped; internal Requests to it shall queue.
+- **FR-OFF-003 [M]** Outgoing Requests and shared Entries shall be queued while offline and delivered on reconnection exactly once (globally unique ids).
+- **FR-OFF-004 [M]** The system shall label information received from peers with its last sync time and mark it stale after a configurable delay.
+- **FR-OFF-005 [M]** Changes that need peer agreement shall be held as `pending` and never shown as final while isolated.
+- **FR-OFF-006 [M]** On reconnection, the system shall reconcile queued requests, retries, disputed identities and conflicting updates, and log each reconciliation as an Event.
+- **FR-OFF-007 [S]** The system shall show a sync status page: online peers, queue length, last sync, pending agreements.
+
+### 8.5 Admission and beds (ADT)
+
+- **FR-ADT-001 [M]** The system shall let an admission agent find or register a Subject, with a provisional identity for unknown emergency patients.
+- **FR-ADT-002 [M]** The system shall open an Episode (visit, stay, emergency) with an admission number, mode (consultation, emergency, transfer in, referral) and payer.
+- **FR-ADT-003 [M]** The system shall hand an Episode over to the responsible care unit by a `handover` Request.
+- **FR-ADT-004 [M]** The system shall show a bed board of all units with bed status (available, occupied, out of service).
+- **FR-ADT-005 [M]** The system shall manage internal transfers between units under the same admission number.
+- **FR-ADT-006 [M]** The system shall close an Episode with a reason (discharge, transfer, death, left against advice).
+- **FR-ADT-007 [M]** The system shall issue an outgoing evacuation as a `transfer` Request to a Peer with a fiche d'évacuation (reason, clinical summary, care given, destination, transport, escort, accords) and record it in the departure register.
+- **FR-ADT-008 [M]** The system shall receive an incoming transfer, pre-register the patient, and on arrival issue a fiche de réception (arrival time, state on arrival, sender) and record it in the arrival register; the sender's Request moves to `done`.
+- **FR-ADT-009 [S]** The system shall schedule visits and procedures as Bookings.
+- **FR-ADT-010 [S]** The system shall receive referrals (lettre d'orientation) and book a consultation.
+- **FR-ADT-011 [C]** The system shall send a CNAS prise-en-charge `approval` Request.
+
+### 8.6 Emergency (EMR)
+
+- **FR-EMR-001 [M]** The system shall record arrivals in the urgences register with arrival mode (walk-in, Protection civile, SAMU, transfer), allowing provisional identity.
+- **FR-EMR-002 [M]** The system shall record triage priority and vitals.
+- **FR-EMR-003 [M]** The system shall let the doctor order lab and imaging tests and orient the patient to a ward or evacuate (FR-ADT-007).
+- **FR-EMR-004 [S]** The system shall record patients brought by SAMU / Protection civile after arrival (`recorded_after`).
+- **FR-EMR-005 [S]** The system shall show a waiting board by priority.
+
+### 8.7 Care ward (WRD)
+
+- **FR-WRD-001 [M]** One generic ward module shall serve every clinical service (cardiology, diabetology…), configured per unit.
+- **FR-WRD-002 [M]** The system shall record consultations, notes and nursing acts as versioned Entries.
+- **FR-WRD-003 [M]** The system shall issue a demande d'hospitalisation as a `handover` Request to Admission.
+- **FR-WRD-004 [M]** The system shall let the ward order tests, imaging and medication and see their status.
+- **FR-WRD-005 [M]** The system shall produce a discharge summary, `shared` by default.
+- **FR-WRD-006 [S]** The system shall send a referral reply (contre-référence) to the referring peer.
+- **FR-WRD-007 [C]** The system shall request a remote specialist opinion from a peer and receive the reply as an Entry.
+
+### 8.8 Surgery (SUR)
+
+- **FR-SUR-001 [S]** The system shall schedule procedures as Bookings on operating rooms from `service:procedure` Requests.
+- **FR-SUR-002 [S]** The system shall track readiness (consent, fasting, labs, blood, room) and room availability.
+- **FR-SUR-003 [S]** The system shall record the pre-anaesthetic consultation and the operating report.
+- **FR-SUR-004 [S]** The system shall record handover to the post-operative team as a `handover` Request.
+
+### 8.9 Maternity (MAT)
+
+- **FR-MAT-001 [S]** The system shall record midwife triage, partogram entries, delivery and newborn exam; a delivery creates the newborn Subject.
+- **FR-MAT-002 [S]** The system shall send in-utero and neonatal transfers with the shared perinatal transfer file (level required, reason, gestational age, receiving doctor accord, father authorisation, maternal blood sent).
+- **FR-MAT-003 [C]** The system shall trigger the birth declaration (FR-PUB-003).
+
+### 8.10 Laboratory (LAB)
+
+- **FR-LAB-001 [M]** The system shall receive test orders and show a worklist.
+- **FR-LAB-002 [M]** The system shall track specimens as Items with Movements (collected, received, analysed).
+- **FR-LAB-003 [M]** The system shall let authorised staff enter results, a biologist or authorised practitioner verify them, and release them to the requesting care team; unreleased results are invisible to the requester.
+- **FR-LAB-004 [C]** The system shall send samples to an external lab peer and receive results back.
+- **FR-LAB-005 [C]** WHEN a released result matches a notifiable disease, the system shall propose an MDO declaration.
+
+### 8.11 Pharmacy (PHA)
+
+- **FR-PHA-001 [S]** The system shall receive medication requests from units.
+- **FR-PHA-002 [S]** The system shall track stock by item, lot and expiry, and dispensing as Movements.
+- **FR-PHA-003 [S]** The system shall make fulfilment status visible to authorised care staff.
+- **FR-PHA-004 [C]** The system shall order from the PCH peer and borrow from / lend to other hospitals.
+- **FR-PHA-005 [C]** The system shall request blood products from a blood-centre peer.
+
+### 8.12 Radiology (RAD)
+
+- **FR-RAD-001 [S]** The system shall receive imaging requests and schedule exams on devices.
+- **FR-RAD-002 [S]** The system shall track exam status.
+- **FR-RAD-003 [S]** The system shall let the radiologist write, verify and release reports with relevant images to authorised staff.
+- **FR-RAD-004 [C]** WHEN a device is out of service, the system shall let the request be sent to a peer.
+
+### 8.13 Public health and legal reports (PUB)
+
+- **FR-PUB-001 [C]** The system shall generate the weekly MDO report (including "néant") to the DSP/SEMEP peer and send urgent alerts above thresholds immediately.
+- **FR-PUB-002 [C]** The system shall anonymise HIV declarations on export.
+- **FR-PUB-003 [C]** The system shall track birth (5 days, 20 in the South) and death (24 h) declarations to the civil-status peer and flag overdue ones.
+- **FR-PUB-004 [C]** The system shall send the sealed medical cause of death as a `restricted` Entry readable only by DSP/INSP peers.
+- **FR-PUB-005 [W]** Pharmacovigilance and registry reports.
+
+### 8.14 Custom templates and views (CUS)
+
+- **FR-CUS-001 [S]** The system shall let an administrator create templates (custom tables) with typed fields (text, number, date, select, links to subject, actor, unit, peer, item, file) and a status workflow; rows are Entries.
+- **FR-CUS-002 [S]** The system shall let an administrator create views on any primitive or template with filters, columns, sort, grouping and display (table, kanban, list, calendar, map, form), restricted by role.
+- **FR-CUS-003 [S]** Custom templates shall stay local and never be replicated to peers (NG-06).
+- **FR-CUS-004 [S]** The system shall let the administrator add custom fields to module templates.
+
+### 8.15 Security, privacy and audit (SEC)
+
+- **FR-SEC-001 [M]** The system shall authenticate users locally, with no external identity provider.
+- **FR-SEC-002 [M]** The system shall check role, unit and patient relationship on every read and write.
+- **FR-SEC-003 [M]** Every outgoing Request and shared Entry shall carry a legal basis (`care_team`, `consent`, `legal_duty`, `public_interest`); without one, the share is denied and logged.
+- **FR-SEC-004 [M]** The system shall deny unauthorised cross-hospital requests and log the denial.
+- **FR-SEC-005 [M]** The system shall log every read, change, share, denial, sync and merge in an append-only, hash-chained Event log, signed by the peer.
+- **FR-SEC-006 [M]** The system shall provide an integrity check of the Event chain that names the first broken event.
+- **FR-SEC-007 [M]** Peer-to-peer traffic shall be encrypted and mutually authenticated with peer keys.
+- **FR-SEC-008 [S]** The system shall export a processing register and access log for the DPO (Loi 25-11).
+
+---
+
+## 9. Acceptance criteria (key, Given/When/Then)
+
+- **AC-ADM-002.1:** **Given** a fresh instance, **when** the admin installs Admission, Emergency and Laboratory, **then** only those modules' menus, templates and views exist.
+- **AC-ADM-003.1:** **Given** Laboratory holds 10 results, **when** it is uninstalled and reinstalled, **then** the 10 results and their audit events are intact.
+- **AC-NET-005.1:** **Given** an incoming transfer request, **when** the transfer officer refuses without a reason, **then** the refusal is blocked; **with** a reason, **then** the sender sees `refused` and the reason.
+- **AC-NET-006.1:** **Given** hospital B refused, **when** the sender forwards to hospital C, **then** a new request linked to the first is created and both appear in the peer histories.
+- **AC-OFF-003.1:** **Given** peer A is disconnected from all peers, **when** 3 transfer requests are created and the link is restored, **then** each is received exactly once and statuses update on both sides.
+- **AC-OFF-002.1:** **Given** the Laboratory service is stopped, **when** a ward orders a test, **then** the order is queued and the ward keeps working; **when** Laboratory restarts, **then** the order appears in its worklist.
+- **AC-SHF-008.1:** **Given** a discharge summary from A is agreed and replicated to C, **when** A is stopped, **then** an authorised doctor at C reads it, and a user at secondary peer D is denied and the denial is logged.
+- **AC-SHF-006.1:** **Given** B proposes a correction to a shared entry, **when** the primary peers agree, **then** A, B and C hold the same version id and content hash, and the previous version remains readable.
+- **AC-SHF-003.1:** **Given** A and B each registered the same NIN with different names while isolated, **when** they sync, **then** both subjects are `disputed` and nothing is merged until a human decides.
+- **AC-LAB-003.1:** **Given** a result in `draft`, **when** the requesting doctor opens the patient, **then** the result is not visible; **after** a biologist verifies and releases it, **then** it is.
+- **AC-SEC-006.1:** **Given** an Event row is modified directly in storage, **when** the integrity check runs, **then** it returns `invalid` and names that event.
+- **AC-SEC-003.1:** **Given** a share without legal basis, **when** it is sent, **then** it is denied and an Event `deny` is written.
+- **AC-ADT-008.1:** **Given** an accepted transfer from A, **when** the patient arrives at B and the fiche de réception is saved, **then** A's request is `done`, A's episode is closed with reason `transfer`, and both registers list the patient.
+
+---
+
+## 10. Edge cases and error handling
+
+| ID | Case | Expected behaviour |
+|---|---|---|
+| E-01 | Transfer accepted, patient dies on the way | Fiche de réception `deceased`; death declaration flow starts at B |
+| E-02 | Receiving peer never answers | Due-date flag; escalate to DSP peer or forward (FR-NET-011) |
+| E-03 | Phone agreement during outage | Recorded after the fact with channel `phone` (FR-NET-012) |
+| E-04 | Unknown, unconscious patient | Provisional identity; reconciled later |
+| E-05 | Same patient registered twice while isolated | `disputed` on sync; human merge |
+| E-06 | Two peers correct the same entry while isolated | Both kept, conflict flagged, human chooses |
+| E-07 | Peer key compromised or peer decommissioned | Admin revokes peer; its future messages rejected; past agreed entries kept |
+| E-08 | Request to a secondary peer for data outside its scope | Denied and logged |
+| E-09 | Duplicate delivery after retry | Ignored by id; logged as duplicate |
+| E-10 | Module uninstalled with open requests | Uninstall blocked until requests closed or reassigned |
+| E-11 | Lab result released then found wrong | New version `amended`; requester notified; old version kept |
+| E-12 | Capacity data old | Shown with age; stale beyond threshold |
+| E-13 | Clock drift between peers | Ordering does not rely on wall clocks alone *(TD)* |
+
+---
+
+## 11. Non-functional requirements (ISO/IEC 25010:2023 categories)
+
+| ID | Category | Requirement |
+|---|---|---|
+| NFR-REL-001 | Reliability | One hospital instance runs fully on a local network with no internet, cloud service or external identity provider. |
+| NFR-REL-002 | Reliability | Stopping one department's service never stops another department. |
+| NFR-REL-003 | Reliability | No queued request or pending entry is lost across a restart. |
+| NFR-REL-004 | Reliability | No single shared identity, hosting, routing or key service: each peer can run and be enrolled without a central node. |
+| NFR-PERF-001 | Performance | Common screens respond p95 ≤ 500 ms on the minimum hardware (NFR-FLEX-002). |
+| NFR-PERF-002 | Performance | A 5-peer demo network converges after reconnection in ≤ 60 s for the demo dataset. |
+| NFR-SEC-001 | Security | Encrypted, mutually authenticated traffic between peers; encrypted storage of patient data at rest. |
+| NFR-SEC-002 | Security | Event log append-only; the application cannot modify or delete it. |
+| NFR-SEC-003 | Security | Documented privacy and security audit per component and data flow: information touched, who accesses and why, risks, controls, how tested, residual risk. |
+| NFR-PRIV-001 | Privacy | Minimisation: only `shared` entries leave the hospital, only to peers with a care relationship; `local` by default for notes. |
+| NFR-PRIV-002 | Privacy | No patient data sent to any AI tool or third-party service. Demo uses synthetic records only. |
+| NFR-COMP-001 | Compatibility | Primitives map to HL7 FHIR resources (`docs/Architecture/04-data-model.md`); FHIR export of shared entries. |
+| NFR-INT-001 | Interaction | UI in Arabic (RTL), French and English; medical terms in French as used in Algerian hospitals. |
+| NFR-INT-002 | Interaction | Usable by staff with low digital literacy: core tasks ≤ 3 steps; printable paper fallback for every exchanged form. |
+| NFR-INT-003 | Interaction | Follow the SAGA visual identity (`docs/Brand/`): one brand-red element per screen; clinical alerts use status colours with icon and label; fonts self-hosted. |
+| NFR-FLEX-001 | Flexibility | New department = configuration (module preset), not code. Portable to other MENA hospitals by changing presets and forms. |
+| NFR-FLEX-002 | Flexibility | Runs on one modest on-premises server per hospital and standard PCs/tablets on the LAN. *(Minimum power and hardware: TD.)* |
+| NFR-MAINT-001 | Maintainability | Every `[M]` requirement covered by an automated test or a demo-checklist step (§21). |
+| NFR-LIC-001 | Licensing | Open-source components, permissive licences on the core path. |
+
+---
+
+## 12. Key entities (data)
+
+Exact fields, module manifests and FHIR mapping: `docs/Architecture/04-data-model.md`.
+
+| Entity | What it represents |
+|---|---|
+| **Peer** | Any participant: this hospital, other hospitals, clinics, labs, pharmacies, authorities (DSP, INSP, CNAS, civil status, PCH, IPA, blood centre). Saved contact, map point, capacity, tier, key |
+| **Unit** | A department, service or desk, created from a module preset |
+| **Role** | A set of permissions |
+| **Actor** | A staff member, possibly a time-limited guest from another peer |
+| **Subject** | The patient, with NIN, social-security number and identity status |
+| **Episode** | A visit, stay or emergency episode |
+| **Request** | Any ask between units or peers: transfer, referral, service, supply, approval, report, handover, alert. Single, broadcast or forwarded |
+| **Entry** | Any recorded fact (note, form, result, report, fiche). Versioned, signed, with share scope, legal basis and consensus state |
+| **Resource / Booking** | Beds, rooms, devices, slots and their reservations |
+| **Item / Movement** | Drugs, blood products, specimens, supplies and their movements |
+| **Event** | Append-only, hash-chained audit log |
+| **Template / View** | Custom tables (rows are Entries) and saved dashboard screens |
+| **Module / ModuleInstall** | Installable preset and which features a hospital enabled |
+
+---
+
+## 13. UX surfaces
+
+| Surface | Users | Main screens |
+|---|---|---|
+| Setup and admin | P1, P12 | Hospital setup · Module catalogue · Units · Roles · Staff · Templates · Views · Audit |
+| Network | P3, P11, all | Map · Inbox / outbox (kanban) · Peer contact page with history · Shared file of a patient · Sync status · Disputed identities |
+| Department dashboard (per installed module) | P2–P10 | Module views (bed board, worklist, waiting board, OR calendar, stock…) · Patient record · Request forms · Department "Contacts" tab = Network filtered by unit |
+| Print | All | Fiche d'évacuation, fiche de réception, lettre d'orientation, results |
+
+Clickable prototype: TBD (Q-06).
+
+---
+
+## 14. Solution concept (non-technical summary)
+
+1. **Install.** Each hospital runs its own instance and installs only the modules it needs.
+2. **Work locally.** Departments record patients, stays, orders, results, beds and stock. Every department keeps working if another one stops.
+3. **Ask.** Every ask, inside the hospital or to another hospital, is a request with an answer and a reason. The other hospital is just another contact on the map.
+4. **Share.** Only entries marked shared, with a legal basis, go to hospitals caring for the same patient.
+5. **Agree.** Hospitals agree on the current version of shared entries; nothing is overwritten.
+6. **Survive.** Offline, requests queue and shared data stays readable at other hospitals; on reconnection everything reconciles without duplicates.
+7. **Prove.** Every access and change is in a tamper-evident log.
+
+**How each step is built** (stack, sync, consensus protocol, key management): technical-decisions doc.
+
+---
+
+## 15. External services and cost constraint
+
+**C-01:** No external service is required to run a hospital instance or the peer network (autonomy, NG-02). Development tools may be external; runtime may not.
+
+---
+
+## 16. Assumptions, dependencies and constraints
+
+**Assumptions**
+
+- **A-01:** The reference hospital is an **EPH** (best-documented structure, most representative) (D-02).
+- **A-02:** Field lists of forms are inferred from the research; only the 2006 evacuation forms, the 2014 carnet de santé and the 2025 perinatal protocol are documented. Pilot must verify.
+- **A-03:** Who may correct recorded entries is undocumented in Algeria; we assume author + verifying role per template.
+- **A-04:** Appointment booking ownership is unknown; modelled as a per-service choice.
+- **A-05:** Each hospital has at least one on-premises server and a LAN; inter-hospital links are intermittent.
+- **A-06:** The NIN is available for most patients; emergencies may lack it.
+- **A-07:** Authorities (DSP, INSP, CNAS, civil status, PCH, IPA) are simulated peers in the demo.
+
+**Dependencies**
+
+- Open-source components (listed in technical-decisions doc).
+- OpenStreetMap data for the offline map.
+
+**Constraints**
+
+- **C-01:** Runtime autonomy (§15).
+- **C-02:** Loi 18-11 (secret médical, Art. 169 care team, Arts 38–39 MDO, Art. 177 record keeping), Loi 18-07 as amended by Loi 25-11 (sensitive data, consent, ANPDP interconnection authorisation, DPO, access log).
+- **C-03:** Synthetic data only; no patient data in AI tools.
+- **C-04:** Submission: repository + 4-page solution document + 3–5 min video; clean-install check.
+- **C-05:** `[NEEDS CLARIFICATION: hackathon schedule, team size and roles → Q-02]`
+
+---
+
+## 17. Risks
+
+| ID | Risk | Likelihood / impact | Mitigation |
+|---|---|---|---|
+| R-01 | Over-building internal modules, under-building the distributed part (60% of the score) | H / H | Demo scope fixed in §20; Should/Could modules as presets with minimal screens |
+| R-02 | Consensus protocol too complex to finish | M / H | Choose a proven open-source approach early (TD); limit consensus to shared entries |
+| R-03 | Sync duplicates or lost updates in the demo | M / H | Global ids, idempotent delivery, automated outage test from day 1 |
+| R-04 | Custom templates/views eat build time | M / M | `[S]`; cut before any `[M]` |
+| R-05 | Legal claim challenged by jury (sharing between establishments) | M / M | Legal-basis field on every share; cite Art. 169 limits and ANPDP Art. 19; say "pilot requires ANPDP authorisation" |
+| R-06 | Forms do not match real Algerian practice | M / M | Label assumptions; field-interview list in research report §gaps |
+| R-07 | Clean-install fails for reviewers | M / H | Teammate runs README-only install before submission |
+
+---
+
+## 18. Open questions
+
+| ID | Question | Owner | Due |
+|---|---|---|---|
+| Q-01 | ~~Product name and repository / org~~ → **resolved**: SAGA (D-10); org `Saga-comic-sans` | Team | — |
+| Q-02 | Hackathon schedule, team size and roles | Team lead | Now |
+| Q-03 | Which demo journey exactly: brief's example (referral → receiving admission → lab result for transfer) or emergency evacuation? | Team | Day 1 |
+| Q-04 | How many peers in the demo (3 hospitals + 1 clinic + 1 DSP?) | Team | Day 1 |
+| Q-05 | Access to challenge authors to validate assumptions (A-02, A-03)? | Team lead | Day 1 |
+| Q-06 | Clickable prototype first, or build directly? | Designer + frontend | Day 1 |
+| Q-07 | Which peers take part in consensus for a given patient: all primary peers, or only those with a care relationship? | Tech lead | Before P2 |
+
+---
+
+## 19. Decision log (product decisions)
+
+| ID | Date | Decision | Rationale |
+|---|---|---|---|
+| D-01 | 2026-12-10 | Model modules on who creates and owns information, not on buildings or the legal org chart | Research: buildings are physical; legal structure is administrative only |
+| D-02 | 2026-12-10 | Reference hospital: EPH | Only type with a documented legal structure (arrêté 20 Dec 2009); most representative |
+| D-03 | 2026-12-11 | One set of abstract primitives; an inter-hospital exchange is the same Request as an internal one, addressed to a Peer | Covers all 24 documented inter-establishment cases with one lifecycle and one screen |
+| D-04 | 2026-12-11 | Shared resources with owner unit, not per-department data stores | Same admission number across services; transfers pull identity, stay and entries together |
+| D-05 | 2026-12-11 | Custom tables are templates over Entry, local only; no runtime SQL tables | Keeps versioning, audit and sync; exchange needs fixed shared types |
+| D-06 | 2026-12-11 | Departments are module presets (configuration), one generic Care ward module for all clinical services | Services behave alike; new service = configuration |
+| D-07 | 2026-12-11 | Every share carries a legal basis; refusals carry a reason | Loi 18-11 / 18-07; 2026 transfer note |
+| D-08 | 2026-12-11 | PRD stays technology-neutral; technical choices in the technical-decisions doc | Same as previous team practice |
+| D-09 | 2026-12-11 | Organ transplant matching out of scope | Not operational in Algeria |
+| D-10 | 2026-12-11 | Product name: **SAGA**; visual identity v1.0 | Team identity; the mark's four tiles and gaps express the peer network |
+| D-11 | 2026-12-11 | Clinical status colours separate from brand red, always with icon and label | Brand red marks the local node; red-as-alarm must never be confused with branding |
+
+---
+
+## 20. Milestones and launch readiness
+
+| Phase | Exit criterion | Requirements covered |
+|---|---|---|
+| **P0 Foundation** | Repo, primitives, local auth, Event log, one instance runs on LAN; 3 instances start from one command with synthetic fixtures | FR-ADM-001, FR-SEC-001, FR-SEC-005 |
+| **P1 One hospital** | Admin + Admission + Emergency + Care ward + Laboratory usable; department isolation works | US-1..4, FR-ADM, FR-ADT-001..008, FR-EMR-001..003, FR-WRD-001..005, FR-LAB-001..003, FR-OFF-002 |
+| **P2 Network** | Peer enrolment, map, inbox/outbox, transfer with reasoned answer, forward, shared file replication, offline queue and reconciliation | US-5..9, FR-NET, FR-OFF, FR-SHF-001..005, FR-SHF-008 |
+| **P3 Consensus and audit** | Agreement on shared-entry updates, conflicts, disputed identities, integrity check, unauthorised denial | US-10, US-11, US-19, FR-SHF-006..009, FR-SEC |
+| **P4 Breadth** | Surgery, Pharmacy, Radiology, Maternity presets; templates and views; capacity and broadcast | US-12..18 |
+| **P5 Freeze** | Tag `demo-v1`; privacy/security audit written; two clean rehearsals of journey + outage + recovery (SC-001..008); clean-install check | All `[M]` |
+
+**Launch-readiness checklist (demo day)**
+
+- [ ] `demo-v1` tagged; README install verified by a teammate.
+- [ ] Synthetic fixtures load on all peers.
+- [ ] Demo journey rehearsed twice.
+- [ ] Department outage, hospital isolation and site failure rehearsed; recovery time recorded.
+- [ ] Unauthorised request denial shown.
+- [ ] Audit integrity check shown.
+- [ ] Privacy and security audit in the repo.
+- [ ] Architecture diagram, backups/restore and troubleshooting docs in the repo.
+- [ ] Solution document ≤ 4 pages read by every teammate.
+- [ ] Video 3–5 min with subtitles.
+
+**Sign-off**
+
+| Name | Role | Approved (date) |
+|---|---|---|
+| | Product | |
+| | Tech lead | |
+| | Backend / distributed | |
+| | Frontend | |
+| | Design | |
+| | Video / pitch | |
+
+---
+
+## 21. Traceability
+
+Each `[M]` requirement is covered by at least one automated test or one demo-checklist step. Tests reference requirement IDs in their names (method: technical-decisions doc).
+
+---
+
+## 22. Glossary
+
+| Term | Meaning |
+|---|---|
+| CHU / EPH / EHS / EPSP | University hospital / public hospital / specialised hospital / local health establishment |
+| Bureau des entrées (BE) | Central admission office of a hospital |
+| Fiche d'évacuation / de réception | Paper forms of an inter-hospital transfer (Instruction 007/2006) |
+| Lettre d'orientation | Referral letter |
+| Contre-référence | Reply to the referring doctor |
+| MDO | Maladies à déclaration obligatoire, notifiable diseases |
+| SEMEP / DSP / INSP | Hospital epidemiology unit / wilaya health directorate / national public-health institute |
+| CNAS | National social-insurance fund |
+| PCH | Pharmacie Centrale des Hôpitaux |
+| IPA | Institut Pasteur d'Algérie |
+| NIN | National identification number |
+| ANPDP | National personal-data protection authority |
+| DPO | Data protection officer |
+| Peer | Any participant in the network, including this hospital |
+| Consensus | Peers agreeing which version of a shared entry is final |
+| FHIR | HL7 Fast Healthcare Interoperability Resources |
+
+---
+
+## 23. References
+
+- **Challenge:** DevFest Algiers 2026, Challenge 01 brief: `1. DevFest challenge - Hospital Infrastructure.pdf`.
+- **Research:**
+  - `reports/Algerian hospital internal operations.md`
+  - `reports/Algerian hospital ecosystem communication.md`
+  - notes in `research_notes/`
+- **Data model:** `docs/Architecture/04-data-model.md`.
+- **PRD method:**
+  - EARS: https://alistairmavin.com/ears/
+  - Given/When/Then: https://martinfowler.com/bliki/GivenWhenThen.html
+  - ISO/IEC 25010:2023: https://www.iso.org/standard/78176.html
+  - HL7 FHIR R4: https://hl7.org/fhir/R4/
+  - GitHub Spec Kit: https://github.com/github/spec-kit
