@@ -115,10 +115,10 @@ Stored by the metadata service (PD, Raft). Never holds patient data. Nodes cache
 | Field | Notes |
 |---|---|
 | `actor_id`, `peer_id` | |
-| `org_role` | `owner` · `member` [model]; the built UI uses `Actor.network_admin` instead (PRD Q-14) |
+| `org_role` | `owner` · `member` [model]; the built UI uses `Actor.network_admin` for now (D-23) |
 | `unit_ids`, `role_ids` | Clinical roles per department |
 
-### Role [UI: fixed list · model: permissions]
+### Role [model: configurable, D-23 · UI: fixed list for now]
 | Field | Notes |
 |---|---|
 | `name` | Built list: `Attending physician`, `Resident`, `Head nurse`, `Nurse`, `Head of blood bank`, `Biomedical engineer`, `Pharmacist`, `Administrator`. Workflow executor roles are free text (`Intensivist`, `On-call doctor`) [model: transfer officer, biologist, DPO] |
@@ -224,8 +224,8 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 | `record_id` or `subject_id` | |
 | `peer_id` | `CHU Oran` |
 | `mode` | `read_only` (UI) · `read_write` [model] |
-| `purpose` | "for second opinion" [model: not in the built share dialog, PRD Q-15] |
-| `expires_at` | Built default: 7 days |
+| `purpose` | "for second opinion"; required in the share dialog (D-24, to build) |
+| `expires_at` | Chosen in the share dialog, default 7 days (D-24) |
 | `legal_basis`, `granted_by` | |
 | `status` | `active`, `expired`, `revoked` |
 

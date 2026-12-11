@@ -27,6 +27,9 @@
 | D-20 | 2026-12-11 | Hospitals join with a certificate signed by the network's trust root; staff join a node with an invite code and a security key | `saga-core` ADR-001…003; built `/join` |
 | D-21 | 2026-12-11 | Escalation target chosen per workflow: network coordinator, director of the hospital, or regional health office | Built workflow builder |
 | D-22 | 2026-12-11 | Demo departments fixed: Cardiology, Emergency, Intensive care, Pediatrics, Maternity, Surgery, Oncology | Built front-end |
+| D-23 | 2026-12-11 | **Configurable staff roles** (Role with permissions) are the target model; the front-end's fixed role list and network-admin flag are temporary. Roles editor, permissions and department assignment come after the web app is wired to the node API | Team: current focus is API integration |
+| D-24 | 2026-12-11 | The share dialog asks for a **purpose** and an **expiry date** (default 7 days) | FR-REC-009; Loi 18-07 minimisation |
+| D-25 | 2026-12-11 | **Hospitals voting on a record** (multi-hospital agreement on one patient record) is wanted for a later demo, but out of scope now; D-19 single-writer stays the model | Team; NG-10 |
 
 ## Technical decisions
 

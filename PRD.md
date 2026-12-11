@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Product | **SAGA** (D-10). Code: `Saga-comic-sans/saga-core`. Docs: `Saga-comic-sans/saga-docs`. Visual identity: `docs/Brand/` |
-| Document status | **DRAFT v0.4, for team review** |
+| Document status | **DRAFT v0.5, for team review** |
 | Owner | Product lead: TBD · Tech lead: TBD |
 | Approvers | Whole team (sign-off table in §20) |
 | Created / updated | 2026-12-11 |
@@ -38,6 +38,7 @@
 | 0.2 | 2026-12-11 | Team + Claude | Product named SAGA (D-10), visual identity added (`docs/Brand/`), clinical status colours (D-11) |
 | 0.3 | 2026-12-11 | Team + Claude | Aligned with the UI (Figma `saga-devfest`): department context, custom patient columns, patient record (co-editing, comments, versions, sign, share with expiry), resources with sharing and loans, user-defined workflows (builder, danger levels, escalation), network map, ⌘K, analytics, settings. Visual identity v1.1 (green accent). New areas PAT, REC, RES, WFL, SRCH, ANA, SET (§8.16–§8.22); D-12…D-17; Q-08…Q-12 |
 | 0.4 | 2026-12-11 | Team + Claude | Aligned with the **built front-end** (`saga-core/web`, Vite + React on mock data) and the `saga-core` architecture. Agreement on the shared file is now **single-writer ownership by the home hospital**; network metadata is agreed by majority (D-19). New area AST (local assistant, §8.23); sign-in and join with invite code; settings rebuilt for hospitals (members, node, sync, trusted nodes, audit); workflow launch, incoming/outgoing runs and starter workflows; analytics request funnel; Arabic RTL, phones and tablets. D-18…D-22; Q-08, Q-09, Q-12 resolved; Q-13…Q-16 |
+| 0.5 | 2026-12-11 | Team + Claude | Q-14 resolved (D-23: configurable roles, after API integration), Q-15 resolved (D-24: share purpose and expiry), Q-16 resolved (D-25, NG-10: record voting out of scope now). Current focus: wire the web app to the node API |
 
 ---
 
@@ -135,6 +136,7 @@ All facts are sourced in the two research reports.
 | NG-07 | Real connection to DSP, INSP, CNAS, civil-status systems | No access; they are simulated peers of tier `authority` |
 | NG-08 | AI features on patient data | Brief: never put patient data into AI tools |
 | NG-09 | Native mobile apps | Web app on local network covers the need |
+| NG-10 | Hospitals voting on a patient record (multi-hospital agreement on one record) | Wanted for a later demo (D-25); now each record has one home hospital (D-19) |
 
 ---
 
@@ -592,7 +594,7 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | Command palette | ⌘K | All | Search groups and actions · shortcuts sheet `?` | FR-SRCH |
 | Print | browser print | All | Record (print styles); fiche d'évacuation, fiche de réception, lettre d'orientation not built | FR-NET-013, FR-REC-011 |
 
-**Not in the UI yet:** hospital setup and department presets (FR-ADM-001..004; the seven departments are fixed), roles editor (FR-ADM-006; roles are a fixed list), admission desk, emergency, surgery, maternity, laboratory, pharmacy and radiology screens (FR-ADT, EMR, SUR, MAT, LAB, PHA, RAD), record pending/stale states and disputed identities (FR-SHF-007, FR-OFF-007), public health reports (FR-PUB), custom templates and view builder (FR-CUS-001..002), share purpose and custom expiry (FR-REC-009), forward and recorded-after runs (FR-NET-006, FR-NET-012), integrations. See Q-10, Q-15.
+**Not in the UI yet:** hospital setup and department presets (FR-ADM-001..004; the seven departments are fixed), roles editor, permissions and department assignment (FR-ADM-006, D-23; after API integration; roles are a fixed list for now), admission desk, emergency, surgery, maternity, laboratory, pharmacy and radiology screens (FR-ADT, EMR, SUR, MAT, LAB, PHA, RAD), record pending/stale states and disputed identities (FR-SHF-007, FR-OFF-007), public health reports (FR-PUB), custom templates and view builder (FR-CUS-001..002), share purpose and expiry (FR-REC-009, D-24: to add), forward and recorded-after runs (FR-NET-006, FR-NET-012), integrations. See Q-10.
 
 ---
 
@@ -676,9 +678,9 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | Q-11 | Dark-mode tokens beyond background and text are not defined in visual identity v1.1 | Designer | Before P4 |
 | Q-12 | ~~Who receives escalations?~~ → **resolved** by D-21 (per workflow). Still open: which peer plays "network coordinator" | Team | Before P2 |
 | Q-13 | Starter workflow WF-016 *Organ donor coordination* contradicts D-09 (organ transplant out of scope). Keep it as a demo of a critical records workflow, or remove it? | Team | Now |
-| Q-14 | The front-end has fixed staff roles and a network-admin flag; the data model has configurable Roles with permissions and Owner/Member. Which one for the demo? | Tech lead | Before P1 |
-| Q-15 | Share dialog picks a hospital with a fixed 7-day expiry and no purpose; FR-REC-009 needs purpose and expiry. Add them to the dialog? | Frontend | Before P2 |
-| Q-16 | The brief asks how hospitals **reach consensus** on the shared file. Is single-writer ownership plus majority agreement on membership (D-19) enough for the jury, or must the demo also show a multi-hospital vote? | Team | Day 1 |
+| Q-14 | ~~Fixed staff roles or configurable Roles?~~ → **resolved** by D-23: configurable roles, after API integration | Tech lead | — |
+| Q-15 | ~~Add purpose and expiry to the share dialog?~~ → **resolved** by D-24: yes | Frontend | — |
+| Q-16 | ~~Is single-writer enough, or show hospitals voting on a record?~~ → **resolved** by D-25: voting wanted later, out of scope now (NG-10) | Team | — |
 
 ---
 
@@ -708,6 +710,9 @@ Built in `saga-core/web` (Vite + React, mock data stored in the browser; wiring 
 | D-20 | 2026-12-11 | Hospitals join with a certificate signed by the network's trust root (signing is the approval); staff join a node with an invite code and a security key | `saga-core` ADR-001…003; built `/join` |
 | D-21 | 2026-12-11 | Escalation target is chosen per workflow: network coordinator, director of the hospital, or regional health office | Built workflow builder |
 | D-22 | 2026-12-11 | Demo departments are fixed: Cardiology, Emergency, Intensive care, Pediatrics, Maternity, Surgery, Oncology | Built front-end; presets later (Q-10) |
+| D-23 | 2026-12-11 | **Configurable staff roles** (Role with permissions) are the target model; the front-end's fixed role list and network-admin flag are temporary. Roles editor, permissions and department assignment come after the web app is wired to the node API | Team: current focus is API integration |
+| D-24 | 2026-12-11 | The share dialog asks for a **purpose** and an **expiry date** (default 7 days) | FR-REC-009; Loi 18-07 minimisation |
+| D-25 | 2026-12-11 | **Hospitals voting on a record** (multi-hospital agreement on one patient record) is wanted for a later demo, but out of scope now; D-19 single-writer stays the model | Team; NG-10 |
 
 ---
 

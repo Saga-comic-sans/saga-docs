@@ -1,6 +1,8 @@
 # Status and limits
 
-**As of 2026-12-11 (PRD v0.4).**
+**As of 2026-12-11 (PRD v0.5).**
+
+**Current focus:** wire the web app (`saga-core/web`) to the node API. Configurable roles, permissions and department assignment come next (D-23).
 
 ## Done
 
