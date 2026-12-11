@@ -102,7 +102,7 @@ Geist for everything people read. Geist Mono for everything a system generates: 
 | Body | 14/20 · 400 | Retrosternal chest pain at rest for 3 hours, radiating to the left arm. |
 | Meta | 12/16 · 400 | Edited 12 min ago by Dr. Haddad |
 | Label | 12/16 · 500 | MEDICAL RECORD · CARDIOLOGY (uppercase, mono in record headers) |
-| Mono | 13/20 · 400 | MRN 0042-7781 · node-03 · BED-CB-12B |
+| Mono | 13/20 · 400 | MRN 0042-7781 · node-a · BED-CB-12B |
 
 Weights: Geist 400, 500, 600; Geist Mono 400, 500. **Self-hosted** in [`fonts/`](fonts/) (woff2 + `geist.css`, SIL OFL 1.1, npm `geist` 1.10.0): no internet needed in a hospital install. Do not load Google Fonts in the product.
 

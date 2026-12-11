@@ -1,16 +1,29 @@
 # Data model — SAGA
 
-**Version 3, 2026-12-11: aligned with the built front-end** (`Saga-comic-sans/saga-core`, `web/src/mocks/types.ts` and `web/src/api/`) and the `saga-core` architecture (`docs/architecture.md`, `nats-architecture.md`, `service-discovery.md`). Version 2 followed the Figma file `saga-devfest`.
+**Version 4, 2026-12-11: no replicas.** Aligned with `saga-core` ADR-005 and migrations `00012`–`00014` (`origin_peer_id`, local `version`, outbox notify, dead letters), and with the node API (`backend/api/openapi.yaml`). Version 3 followed the built front-end; version 2 the Figma file `saga-devfest`.
 
-One hospital = one instance = one **Peer** (a *node*, e.g. `node-03`). Every other hospital, clinic, lab, pharmacy or authority is also a Peer. Users work **inside a department** (department switcher "Cardiology · CHU Alger"). Inter-hospital work runs through **workflows** that hospitals define, publish to the network and launch.
+One hospital = one instance = one **Peer** (a *node*, e.g. `node-a`). Every other hospital, clinic, lab, pharmacy or authority is also a Peer. Users work **inside a department** (department switcher "Cardiology · CHU Alger"). Inter-hospital work runs through **workflows** that hospitals define, publish to the network and launch.
 
-Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` architecture (back-end, planned) · **[model]** needed by the requirements, not built yet. Front-end names are given as `code` (e.g. `Hospital`, `NetworkRequest`) where they differ from the model names.
+Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` architecture (back-end; built or planned as stated) · **[model]** needed by the requirements, not built yet. Front-end names are given as `code` (e.g. `Hospital`, `NetworkRequest`) where they differ from the model names.
+
+## What changed from version 3
+
+| Change | Why (code) |
+|---|---|
+| **No replicas** (D-27): a node stores only its own rows. Removed `home_peer_id`, `last_synced_at`, business-table `hlc`, Entry `sync_state`, the single-writer rule and correction proposals to a home peer | ADR-005; migration `00012` |
+| `origin_peer_id` on Subject, Entry (record versions), Resource, WorkflowDefinition and Actor: `NULL` = created here, otherwise the sender of a **send**; the receiver owns the row | ADR-005 |
+| `version` is a **local** optimistic-locking counter (`If-Match`, 409 on conflict), never compared between nodes; WorkflowDefinition `version` renamed `published_version` | `00012` |
+| Unique keys split: `mrn` and workflow `code` unique among local rows and per sender | `00012` |
+| References to another node's staff or departments in received data stored as **text**, never as foreign keys | ADR-005 |
+| One node id format `node-a` (`NODE_ID`); `peers` is a local projection of membership from `PEERS` (PD later); peer display profiles of other nodes are demo data (`profile_is_demo`) | ADR-005 |
+| Dropped `peers.is_coordinator` and `node_settings.sync_interval_sec` (no coordinator node, no periodic sync) | `00012` |
+| **Sync envelope** rewritten as the send envelope (`to`, `occurred_at`; no cross-node `version`); added **DeadLetter** | `events.md`, `00014` |
 
 ## What changed from version 2
 
 | Change | Why (code) |
 |---|---|
-| **Single-writer ownership**: every record has a `home_peer_id`; only that peer writes it; others hold read-only replicas with `last_synced_at`. Entry `consensus_state` replaced by `sync_state`. Majority agreement (Raft) only for network metadata (**Member** record) | `docs/architecture.md` core rules |
+| ~~**Single-writer ownership**~~ (superseded in v4 by D-27): every record has a `home_peer_id`; only that peer writes it; others hold read-only replicas with `last_synced_at`. Entry `consensus_state` replaced by `sync_state`. Majority agreement (Raft) only for network metadata (**Member** record) | `docs/architecture.md` core rules |
 | **Sync envelope**: every inter-hospital change is an **Event** in an **Outbox** row, delivered once through an **Inbox** row; ids are UUID v7, ordering uses a hybrid logical clock (`hlc`) | `docs/architecture.md`, `nats-architecture.md` |
 | **Member** (network membership: addresses, CA fingerprint, approved/revoked, lease) and **Invite** (6-digit join code) | `service-discovery.md`, `/join` |
 | **AssistantThread / AssistantMessage / AssistantSource** | `/assistant` |
@@ -44,29 +57,28 @@ Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` a
 | Field | Purpose |
 |---|---|
 | `id` | UUID v7, globally unique → sync without duplicates |
-| `origin_peer_id` | Node that created the record |
+| `origin_peer_id` | `NULL` = created on this node; otherwise the peer that **sent** it. The receiver owns the row (D-27) [arch] |
 | `created_by`, `created_at`, `updated_at` | Authorship |
-| `version` | Incremented on every change |
+| `version` | Local optimistic-locking counter, incremented on every change; never compared across nodes [arch] |
 | `custom` | JSON of custom-field values (see FieldDefinition) |
-| `home_peer_id` | The only peer allowed to write this record (single writer) [arch] |
-| `last_synced_at` | On replicas: when the copy was last updated from the home peer; drives the stale flag [arch] |
-| `hlc` | Hybrid logical clock of the last change; orders events without trusting wall clocks [arch] |
 
 ## Organisation and people
 
 ### Peer — a node in the network (includes self) [UI]
 | Field | Notes |
 |---|---|
-| `node_id` | `node-03`; shown in mono everywhere |
+| `node_id` | `node-a`; shown in mono everywhere (`NODE_ID`) |
 | `name`, `kind` | `CHU Oran`; kind `chu`, `eph`, `ehs`, `epsp`, `clinic`, `lab`, `pharmacy`, `dsp`, `semep`, `insp`, `cnas`, `civil_status`, `pch`, `blood_centre`, `ipa`, `protection_civile` |
-| `tier` | `primary` (hospital: home peer of its records, votes on membership) · `secondary` (clinic, lab, pharmacy) · `authority` (reports only) |
+| `tier` | `primary` (hospital: votes on network membership) · `secondary` (clinic, lab, pharmacy) · `authority` (reports only) |
 | `wilaya`, `lat`, `lng` | Map (MapLibre + OpenStreetMap, cached for offline) |
 | `status` | `local` (this hospital) · `online` · `syncing` · `offline` (filter: All / Online / Issues) |
-| `latency_ms`, `last_sync_at`, `last_seen_at`, `sync_progress` | `42 ms`, `last sync 1 min ago`, `syncing 64%`, `last seen 3 h ago` |
+| `latency_ms`, `last_sync_at`, `last_seen_at`, `sync_progress` | `42 ms`, `last sync 1 min ago`, `syncing 64%`, `last seen 3 h ago`. Demo data today; to come from PD leases, per-peer consumer lag and gRPC [arch] |
+| `profile_is_demo` | True for other nodes' seeded profiles (name, city, coordinates, capacity) until PD and gRPC provide them [arch] |
+| `removed` | Peer no longer in `PEERS`; rows are never deleted [arch] |
 | `city` | `Oran` |
 | `public_key`, `endpoint` | Identity and address; see **Member** for the network view [arch] |
 | `is_self` | "this hospital" / "you" |
-| `role_coordinator` | True if the peer is the network coordinator (one escalation target) [model] |
+| `role_coordinator` | Product role: the peer named as "Network coordinator" escalation target (D-21). Not a technical coordinator: no node coordinates the network [model] |
 
 Derived for the hospital card (front-end `Hospital`): `beds {free, total}`, `oNegUnits`, `ventilators`, `sharedResources`, `sharedWorkflows`, `departments` (from that peer's **shared** Resources and published workflows).
 
@@ -102,7 +114,7 @@ Stored by the metadata service (PD, Raft). Never holds patient data. Nodes cache
 | Field | Notes |
 |---|---|
 | `name`, `email`, `initials`, `avatar` | `Dr. Y. Haddad` |
-| `home_peer_id` | Guests come from another peer |
+| `origin_peer_id` | Guests come from another peer |
 | `memberships` | Units the actor can switch to (department switcher) |
 | `title`, `phone` | Profile |
 | `shift` | `on_shift` · `on_call` · `off`; on-call people get workflow SMS |
@@ -128,7 +140,7 @@ Stored by the metadata service (PD, Raft). Never holds patient data. Nodes cache
 `actor_id`, `locale` (`en`, `fr`, `ar`; Arabic is RTL), `theme` (`light`, `dark`, saved on the device), `notify_critical` (always on), `notify_requests`, `notify_records` (comments and mentions), `digest` (`off`, `daily`, `weekly`).
 
 ### NodeSettings [UI]
-`hospital_name`, `node` (`node-03`), `sync_interval_sec`, `share_by_default` (new free beds and idle equipment offered to the network), `offline_mode` (demo: simulate a network outage).
+`hospital_name`, `node` (`node-a`), `share_by_default` (new free beds and idle equipment offered to the network), `offline_mode` (demo: simulate a network outage).
 
 ### Invite and credentials [UI]
 **Invite**: `peer_id`, `node`, `code` (6 digits), `email`, `role`, `unit_id`, `expires_at` [model], `used_at`. **Credential**: password (≥ 12 characters at join), second factor (security key or authenticator app, required for record access). **Session**: device, signed-in at, last seen (Settings › Security › Active sessions).
@@ -182,7 +194,7 @@ Values are stored in `Subject.custom[unit_id][key]`. Only fields with `share_wit
 | `from_peer_id`, `to_peer_id` | Transfers |
 
 ### Record — the department dossier [UI]
-One per Subject per Unit. Header: name, sex · age · department · bed, MRN, allergy chip, `node-03 · local`.
+One per Subject per Unit. Header: name, sex · age · department · bed, MRN, allergy chip, `node-a · local` (or `received from node-b` for a record that arrived by a send).
 | Field | Notes |
 |---|---|
 | `subject_id`, `unit_id` | "MEDICAL RECORD · CARDIOLOGY" |
@@ -205,8 +217,7 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 | `share_scope` | `local` · `shared` · `restricted` |
 | `visible_to` | For `restricted` |
 | `legal_basis` | `care_team` · `consent` · `legal_duty` · `public_interest` |
-| `sync_state` | `local` (only here) · `replicated` (copy of the home peer's version) · `pending` (correction proposed to the home peer, not committed) · `returned` (based on an old version) |
-| `last_synced_at` | Stale flag |
+| `origin_peer_id`, `received_at` | Set when the entry arrived by a send (share, run); shown as "received from node-b · date". The receiver may edit it locally; no stale flag: the sender's later changes arrive only by a new send [arch] |
 
 **Prescription rows** [UI]: `medication`, `dose` (`2.5 mg`), `frequency` (`Once daily`, `SC every 12 h`), `prescribed_by`, `prescribed_at`. A dose change is a new version and an activity item ("changed Bisoprolol from 1.25 mg to 2.5 mg").
 **Lab result** [UI]: `test` (`Troponin I`), `value`, `unit`, `section` (`Biochemistry`), `received_at`.
@@ -223,7 +234,7 @@ Live presence ("2 editing now", cursor label "Dr. N. Saidi") is transient, not s
 |---|---|
 | `record_id` or `subject_id` | |
 | `peer_id` | `CHU Oran` |
-| `mode` | `read_only` (UI) · `read_write` [model] |
+| `mode` | `read_only` (UI label) · `read_write` [model]. Since D-27 the receiver always owns its copy; "read-only" means it cannot change the sender's record |
 | `purpose` | "for second opinion"; required in the share dialog (D-24, to build) |
 | `expires_at` | Chosen in the share dialog, default 7 days (D-24) |
 | `legal_basis`, `granted_by` | |
@@ -270,7 +281,7 @@ KPI cards: Beds available `12 / 64` (81% occupied), Ventilators free `3 / 10`, O
 | `code`, `name`, `description` | `WF-014`, `Blood transfer request`, "when to use it" |
 | `defined_by_peer_id` | "Defined by" column |
 | `version`, `status` | `Draft · v3`; `draft` · `active` · `archived`; History |
-| `published_at` | "Publish to network" replicates the definition to peers |
+| `published_at`, `published_version` | "Publish to network" sends the definition to peers (`workflow.published`); each peer stores it as a received row |
 | `blocks`, `edges`, `layout` | Canvas graph: nodes `{id, kind, x, y}`, kinds `trigger`, `executors`, `data`, `resource`, `targets`, `danger`, `approval`, `notify`, `response` |
 | `runs` | Launch count |
 
@@ -328,14 +339,16 @@ Workflows page tabs: **Workflows** (definitions), **Incoming** (runs waiting for
 
 Record "Activity" tab (kinds `edit`, `lab`, `share`, `sync`, `admit`, `comment`, `transfer`) and Settings › Audit log (`actor`, `action`, `target`, `at`, `node`) are filtered views of Event.
 
-### Sync envelope, Outbox and Inbox [arch]
-Every change that leaves a node is an event with `event_id` (UUID v7), `origin` (peer), `aggregate`, `aggregate_id`, `version`, `hlc`, `type`, `schema_version`, `data`.
-- **Outbox** row: written in the same transaction as the business change; the relay publishes it (message id = `event_id`, so the broker drops duplicates).
-- **Inbox** row: `event_id` recorded when the event is applied; an event already in the inbox is skipped. Ack after commit.
-- Reads of another hospital's record go to its home peer with a deadline; on failure the local replica is used and shown with `last_synced_at`.
+### Send envelope, Outbox, Inbox and DeadLetter [arch, built]
+Everything that leaves a node is a **send**: an event with `event_id` (UUID v7), `origin` (node id), `to` (node ids or `all`), `type` (registered), `aggregate`, `aggregate_id`, `hlc` (hybrid logical clock), `schema_version`, `occurred_at`, `data`. Schema: `saga-core/backend/events/v1/envelope.schema.json`.
+- **Outbox** row: written in the same transaction as the business change, with `to_peer_ids` (`NULL` = all); the relay publishes one message per target (message id = `event_id`, or `event_id:target`), so the broker drops duplicates.
+- **Inbox** row: `event_id` recorded in the same transaction as the receiver storing the data as its own; a duplicate is skipped. Ack after commit.
+- **DeadLetter**: `origin_node`, `subject`, `stream_seq`, `deliveries`, `reason`, `data`, `failed_at`; a message that cannot be applied after 5 deliveries.
+- Reads of another hospital's data are **live reads** (gRPC, planned): shown, not stored; "unavailable" when the peer is down. There is no local copy to fall back to.
+Details: [Back-end 03](../Back-end/03-requests-and-exchanges.md), [Back-end 04](../Back-end/04-sync-and-consensus.md).
 
 ### AssistantThread / AssistantMessage / AssistantSource [UI]
-**AssistantThread**: `title`, `created_at`, `updated_at`, `subject_id` (when asked from a record), `messages`. **AssistantMessage**: `role` (`user`, `assistant`), `text`, `at`, `sources`. **AssistantSource**: `kind` (`patient`, `resource`, `hospital`, `request`), `id`, `label`, `sub`. Local to the node, never replicated; an answer that uses patients writes an Event `asked the assistant about`.
+**AssistantThread**: `title`, `created_at`, `updated_at`, `subject_id` (when asked from a record), `messages`. **AssistantMessage**: `role` (`user`, `assistant`), `text`, `at`, `sources`. **AssistantSource**: `kind` (`patient`, `resource`, `hospital`, `request`), `id`, `label`, `sub`. Local to the node, never sent; an answer that uses patients writes an Event `asked the assistant about`.
 
 ### Integration [model]
 `kind` (`webhook`), `url`, `secret`, `status` (`connected`, `disconnected`), owner-only; **Delivery** log `{integration_id, event_id, status, attempt, at}`. Webhook payloads must not contain patient data unless a ShareGrant or legal basis allows it. Not in the built Settings.
@@ -425,14 +438,15 @@ erDiagram
 1. Nothing is deleted: corrections create a new Entry version; signed entries are immutable.
 2. Every WorkflowRun, ShareGrant and shared Entry needs a `legal_basis`; otherwise it is denied and logged.
 3. Peer `tier` caps access: `secondary` only sees runs and entries addressed to it; `authority` only receives reports.
-4. Offline: runs stay `queued`, shared entries `pending`; synced by `id` on reconnection (no duplicates). Edits are saved on the local node first ("Saved on this node").
-5. Identity conflict on sync → `identity_status = disputed` until a human merges.
-6. **Single writer**: only a record's `home_peer_id` writes it. Other peers propose corrections as workflow runs; the home peer commits them in arrival order; a version is final once the home peer commits it. Network membership (Member) is the only state agreed by majority (Raft).
+4. Offline: runs and shares stay `queued` in the outbox and are delivered once on reconnection (deduplicated by `event_id`). Edits are saved on the local node first ("Saved on this node").
+5. Identity conflict on receipt → `identity_status = disputed` until a human merges.
+6. **No replicas** (D-27): a node writes only its own rows. Data received by a send is stored as the receiver's own row with `origin_peer_id`; the receiver may change it like any of its rows; its changes stay local and are not sent back unless it makes a new send (D-27 revises D-16). To change the sender's own record, ask that hospital (a workflow run). Network membership (Member) is the only state agreed by majority (Raft).
 7. Custom fields leave the node only if `share_with_network = true`.
 8. A ShareGrant expires automatically at `expires_at`; reads after expiry are denied and logged.
 9. Declining a WorkflowRun requires a reason; unanswered runs escalate at `due_at` to `escalate_to` if the definition says so.
-10. Every outgoing change goes through the Outbox and every incoming one through the Inbox: exactly-once effect, no blocking call to another hospital for a write.
+10. Every send goes through the Outbox and every receipt through the Inbox: exactly-once effect, no blocking call to another hospital for a write.
 11. The assistant reads only this node's data and never sends it out.
+12. Foreign keys always point at local rows; references to another node's staff or departments in received data are stored as text.
 
 ## Case coverage
 
@@ -488,7 +502,7 @@ Views: `staff` (table), `audit` (table), `reports_due` (list, request type=repor
 | `forward_escalate` `[ext]` | Forward refused request to another peer or DSP | Request `parent_id` |
 | `broadcast` `[ext]` | Alert to many peers (mass casualty, outbreak) | Request `alert` |
 | `capacity_publish` `[ext]` | Publish free beds per unit kind | Peer `capacity` |
-| `shared_file` `[ext]` | Patient's shared entries from all peers, version, sync state (`replicated`, `pending`), home peer, stale flag | Entry |
+| `shared_file` `[ext]` | Patient's entries received from other peers by sends: sender, date received, share purpose and expiry | Entry |
 | `identity_reconcile` | Resolve disputed / duplicate subjects | Subject |
 | `sync_status` | Online peers, queue length, last sync | Peer, Request |
 

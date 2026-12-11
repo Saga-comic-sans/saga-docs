@@ -28,10 +28,28 @@
 | ANPDP | National personal-data protection authority |
 | DPO | Data protection officer (Loi 25-11) |
 | Peer | Any participant in the network, including this hospital |
-| Primary / secondary / authority peer | Hospital (consensus member) / clinic, lab, pharmacy (limited access) / authority (receives reports) |
+| Primary / secondary / authority peer | Hospital (votes on network membership) / clinic, lab, pharmacy (limited access) / authority (receives reports) |
 | Request | Any ask between units or peers, with a lifecycle and a reason when refused |
 | Entry | Any recorded fact: note, form, result, report; versioned and signed |
-| Consensus | Peers agreeing which version of a shared entry is final |
+| Consensus | Majority agreement; used only for network metadata (PD, Raft), never for patient data (D-27) |
 | Module | Installable preset of templates, views and roles |
 | Template / View | Custom table (rows are entries) / saved dashboard screen |
 | FHIR | HL7 Fast Healthcare Interoperability Resources |
+| Node | One hospital's installation; id `node-a`, `node-b`, `node-c` (`NODE_ID`) |
+| Live read | A request to another node over gRPC; the result is shown, not stored; "unavailable" if the node is down |
+| Send | Targeted delivery over NATS, queued until the receiver is online; the receiver stores the data as its own (`origin_peer_id`) |
+| Replica | Not used: no node stores another node's records (D-27, ADR-005) |
+| Outbox / Inbox | Table rows that make sends reliable: written in the business transaction / recorded once on receipt so duplicates are skipped |
+| Relay | Background process that publishes outbox rows to the node's own NATS server |
+| `OUT_<NODE>` | A node's outgoing JetStream stream, e.g. `OUT_NODE_A` |
+| HLC | Hybrid logical clock: wall-clock milliseconds plus a counter; orders events without trusting clocks |
+| Dead letter | A received message that can never be applied, kept in `dead_letters` after 5 attempts |
+| PD | Placement/metadata service: Raft cluster storing members, addresses, certificate fingerprints, leases, revocation list; never patient data |
+| Voter / learner | PD member that votes in Raft (3–5) / one that only receives the log |
+| Lease | Liveness timer each node renews in PD; expired = down |
+| Root CA / intermediate | Offline network trust anchor / per-node CA limited to that node's names |
+| mTLS | Mutual TLS: both sides present and verify certificates |
+| SPIFFE ID | Service identity in a certificate: `spiffe://saga/<node>/<service>` |
+| Seed | Any existing member address a new node contacts to join |
+| Provisioning bundle | Signed file given to a new node: root, its intermediate, seeds |
+| WireGuard | Optional encrypted tunnel for nodes behind NAT |

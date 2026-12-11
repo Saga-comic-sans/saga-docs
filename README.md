@@ -8,7 +8,8 @@ Hospital management for a network of Algerian hospitals. Every hospital runs its
 
 | Start here | |
 |---|---|
-| [Documentation](docs/README.md) | Overview, research, architecture, brand, decisions |
+| [Documentation](docs/README.md) | Overview, research, architecture, back-end, front-end, operations, brand, decisions |
+| [System overview](docs/Architecture/01-system-overview.md) | How hospitals run and exchange data without a central server |
 | [PRD](PRD.md) | Product requirements (what and why) |
 | [Data model](docs/Architecture/04-data-model.md) | Primitives, modules, FHIR mapping |
 | [Visual identity](docs/Brand/00-README.md) | Mark, logos, colour, type, tokens |
@@ -16,4 +17,4 @@ Hospital management for a network of Algerian hospitals. Every hospital runs its
 
 Research: [`reports/`](reports/) (full reports), [`research_notes/`](research_notes/) (raw notes), challenge brief PDF at the root.
 
-> **Status:** design phase. Empty pages in `docs/` are placeholders for work not done yet. See [Status and limits](docs/Overview/03-status-and-limits.md).
+> **Status:** building. Front-end, node API and the direct mesh between hospitals run in the `saga-core` dev stack; workflows, assistant, live reads and PD are not built. See [Status and limits](docs/Overview/03-status-and-limits.md).
