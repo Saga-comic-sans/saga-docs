@@ -15,7 +15,13 @@
 | D-09 | 2026-12-11 | Organ transplant matching out of scope | Not operational in Algeria |
 
 | D-10 | 2026-12-11 | Product name: **SAGA**; visual identity v1.0 | Team identity; the mark's four tiles and gaps express the peer network |
-| D-11 | 2026-12-11 | Clinical status colours separate from brand red, always with icon and label | Brand red marks the local node; red-as-alarm must never be confused with branding |
+| D-11 | 2026-12-11 | ~~Six clinical status colours~~ → **revised by D-13**: status = dot + label; green healthy, Ink needs attention, Slate neutral, Alert red clinical risk | Visual identity v1.1 |
+| D-12 | 2026-12-11 | Requests are **user-defined workflows** built in a builder and published to the network; the documented cases ship as starter workflows | UI workflow builder; hospitals adapt rules (danger levels, targets, escalation) without code |
+| D-13 | 2026-12-11 | Visual identity **v1.1**: Green `#00D084` only accent, new neutrals, Alert red `#C10007` for clinical risk only, glass for floating surfaces | Matches the app screens |
+| D-14 | 2026-12-11 | Users work in a **department context**; patient list, schema, resources and analytics are per department | UI department switcher |
+| D-15 | 2026-12-11 | Custom **columns** on the department patient schema, with an explicit "share with network" flag | UI Add column; minimisation by default |
+| D-16 | 2026-12-11 | Record sharing with another hospital is **read-only, with purpose and expiry** | UI patient record activity; Loi 18-07 minimisation |
+| D-17 | 2026-12-11 | Item merged into Resource (unit or quantity tracking) | UI shows one Resources table for beds, equipment, blood and pharmacy |
 
 ## Technical decisions
 

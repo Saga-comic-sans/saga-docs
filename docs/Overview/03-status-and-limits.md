@@ -1,6 +1,6 @@
 # Status and limits
 
-**As of 2026-12-11.**
+**As of 2026-12-11 (PRD v0.3).**
 
 ## Done
 
@@ -11,10 +11,14 @@
 | Product requirements (PRD v0.1) | [PRD](../../PRD.md) |
 | Data model, module catalogue, FHIR mapping | [Data model](../Architecture/04-data-model.md) |
 | Patient journeys | [Journeys](../Architecture/03-patient-journeys.md) |
-| Visual identity, logos, status colours, self-hosted fonts | [Brand](../Brand/00-README.md) |
-| Product decisions D-01…D-11 | [Decision log](../Decisions/01-decision-log.md) |
+| Visual identity v1.1 (green), logos, status, self-hosted fonts | [Brand](../Brand/00-README.md) |
+| UI design (Figma `saga-devfest`): Patients, Add column, ⌘K, Patient record, Resources, Analytics, Network, Workflows, Workflow builder, Settings | [PRD §13](../../PRD.md) |
+| Data model v2 aligned with the UI | [Data model](../Architecture/04-data-model.md) |
+| Product decisions D-01…D-17 | [Decision log](../Decisions/01-decision-log.md) |
 
 ## Not done (empty pages)
+
+- UI screens still to design or fix: hospital setup and department presets, roles editor, admission, emergency, lab, pharmacy, radiology, surgery, maternity; AI chat and Settings content come from another product (PRD Q-08…Q-10).
 
 - Technical decisions: stack, consensus protocol, sync, key management, offline map.
 - Architecture: system overview, component wiring, security audit, network, consensus, hardware, production target.
