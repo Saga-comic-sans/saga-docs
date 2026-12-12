@@ -1,6 +1,6 @@
 # System overview
 
-How SAGA is built, in one page. Source of truth: [`saga-core/docs/architecture.md`](https://github.com/Saga-comic-sans/saga-core/blob/master/docs/architecture.md). Where this page and the code disagree, the code wins.
+How SAGA is built, in one page. Full detail, every layer and every diagram: [10 Distributed system design](10-distributed-system-design.md). Source of truth: [`saga-core/docs/architecture.md`](https://github.com/Saga-comic-sans/saga-core/blob/master/docs/architecture.md). Where this page and the code disagree, the code wins.
 
 ## In one sentence
 
@@ -37,7 +37,8 @@ flowchart LR
         NODE -->|SQL| PG[("postgres 16<br/>source of truth")]
         MIG["migrate<br/>goose, one-shot"] -->|schema| PG
         NODE -->|publish / consume| NATS["nats<br/>standalone, JetStream domain node-a"]
-        NODE -.->|"cached member list (planned)"| PD["pd<br/>metadata, Raft (planned)"]
+        NODE -.->|"Watch, cached member list"| PD["pd<br/>metadata, Raft"]
+        PG -->|"WAL archive"| BK["backup agent<br/>age + signatures"]
     end
     subgraph PEERS["other hospitals"]
         PNATS["node-b, node-c nats"]
@@ -45,8 +46,9 @@ flowchart LR
         PPD["pd b, pd c"]
     end
     NODE <-->|"consumers on peers' OUT_ streams, mTLS"| PNATS
-    NODE <-->|"gRPC live reads, mTLS (planned)"| PNODE
-    PD <-->|"Raft, mTLS (planned)"| PPD
+    NODE <-->|"gRPC, mTLS"| PNODE
+    PD <-->|"Raft, mTLS"| PPD
+    BK -->|"backup/v1, mTLS"| PNODE
 ```
 
 ## Components
@@ -54,12 +56,12 @@ flowchart LR
 | Component | Role | State |
 |---|---|---|
 | **postgres** | PostgreSQL 16, the hospital's source of truth; goose migrations, sqlc queries on pgx/v5 | Built (14 migrations) |
-| **node** (Go) | HTTP API for `web`, outbox relay, peer consumers; gRPC server and client for live reads | API built for identity, platform, patients, records, resources, notifications, search, analytics; workflows and assistant return 501; gRPC planned |
+| **node** (Go) | HTTP API for `web`, outbox relay, peer consumers; gRPC server and client for live reads | Built: API for identity, platform, patients, records, resources, notifications, search, analytics, workflows, events, backups, federated learning and outbreak surveillance; PD watcher and reconciler; gRPC over mTLS |
 | **web** (Vite + React) | The hospital's single-page app, served as static files behind nginx | Built; workflows, network map and assistant still on in-browser mock data |
 | **nats** | One standalone NATS server with JetStream per node, own domain; stream `OUT_<NODE>` | Built: direct mesh over mTLS |
-| **pd** | Metadata service, one per hospital; Raft cluster of metadata only (members, addresses, CA fingerprints, leases, revocation list) | Stub: `/healthz` and a data volume |
-| **PKI** | Offline root, one name-constrained intermediate per node, 30-day service certificates | Dev hierarchy built (`make certs`); renewal and PD revocation planned |
-| **backup agent** | Encrypted WAL backups pushed to 1–2 peers over gRPC | Planned (keys exist) |
+| **pd** | Metadata service, one per hospital; Raft cluster of metadata only (members, addresses, CA fingerprints, leases, revocation list, config, backup placement) | Built: etcd Raft, learners and voters, `Watch`, admin API, revocation |
+| **PKI** | Multi-layer: offline root, one name-constrained intermediate per node, 30-day SPIFFE service certificates, root-signed admin certificates, age keys for backups | Built: admission with offline signing, hot reload, PD revocation list |
+| **backup agent** | Encrypted, signed WAL and base backups on 2 peers chosen by rendezvous hashing, over gRPC `backup/v1` | Built, with `saga-restore` and recovery drills |
 
 ## Consistency model (CAP)
 

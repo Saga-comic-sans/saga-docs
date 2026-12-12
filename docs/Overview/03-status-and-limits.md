@@ -1,8 +1,8 @@
 # Status and limits
 
-**As of 2026-12-12 (PRD v0.6, `saga-core` at `f5d1669`).**
+**As of 2026-12-12 (PRD v0.6, `saga-core` at `e8e7f61`, live on the VPS).**
 
-**Current focus:** back-end for workflows and the assistant, then receiving handlers for product events (shares, runs, access requests) so hospitals exchange real data over the mesh. Configurable roles and permissions follow (D-23).
+**Current focus:** receiving handlers for product events (shares, runs, access requests) so hospitals exchange real data over the mesh. Configurable roles and permissions follow (D-23).
 
 ## Done
 
@@ -27,18 +27,19 @@
 | Discovery: nodes watch their PD, cache membership on disk, reconcile `peers`, consumers, peer links and NATS permissions (config reload) | [Back-end 04](../Back-end/04-sync-and-consensus.md) |
 | Backups: WAL archive and base backups, age encryption, signed sidecars, rendezvous placement (RF/W), re-replication, retention, quotas | [Operations 05](../Operations/05-backup-restore-troubleshooting.md) |
 | Recovery: certificate-only revoke, re-admission, `saga-restore` (PITR, dry-run), restore / decommission / PD quorum-loss drills, retention alerts | [Operations 05](../Operations/05-backup-restore-troubleshooting.md) |
+| Live four-hospital network on a VPS: Incus isolation, tunnel relay, Let's Encrypt HTTPS, rolling CD from GHCR, laptop-side admission, live join of a fourth hospital | [Operations 06](../Operations/06-vps-deployment.md) |
+| Chaos testing with Pumba: uplink cut, bad network, PD leader kill, PD quorum loss, DB pause, backup agent down, add node; seven-act narrated demo with scorecard | [Operations 07](../Operations/07-chaos-testing.md) |
+| Workflows, events, backups panel, federated learning and outbreak surveillance APIs | [API reference](../Back-end/02-api-reference.md) |
 | Product decisions D-01…D-28; technical decisions TD-01…TD-12 | [Decision log](../Decisions/01-decision-log.md) |
 
-## Not built yet
+## Next
 
-| Item | Effect today |
+| Item | Purpose |
 |---|---|
-| Workflows and assistant API | Those screens and the network map run on browser mock data |
-| Receiving handlers for product events | Only `ping` crosses hospitals; other types are dead-lettered |
-| gRPC live reads | Another hospital's record cannot be read live |
-| Certificate renewal, firewall automation, WireGuard | Manual (`make certs-renew`) or absent |
-| Encryption at rest | None |
-| Configurable roles (D-23) | Fixed role list and admin flag |
+| Receiving handlers for every product event type | Shares, runs and access requests applied on the receiving hospital |
+| Live reads of another hospital's record over gRPC | Shown, never stored |
+| Automatic certificate renewal, firewall automation, WireGuard option | Fewer manual steps for site operators |
+| Configurable roles (D-23) | Per-hospital role design |
 
 ## Known limits of the design
 

@@ -1,6 +1,6 @@
 # Deployment
 
-There is no production deployment yet. This page describes what one hospital node runs and how a node is added, in the dev stack today and in the target. Gap list: [Architecture 09](../Architecture/09-production-target.md).
+The network runs live on a VPS: four hospitals, each an isolated stack ([06 VPS deployment](06-vps-deployment.md)). This page describes what one hospital node runs and how a node is added or removed. Gap list to a hospital pilot: [Architecture 09](../Architecture/09-production-target.md).
 
 ## One hospital node
 

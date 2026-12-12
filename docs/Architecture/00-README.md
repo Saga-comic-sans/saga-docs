@@ -1,6 +1,6 @@
 # Architecture
 
-System design, aligned with `saga-core/docs` (architecture, NATS, PKI, discovery, lifecycle, networking, ADR-001…005) as of 2026-12-11.
+System design, aligned with `saga-core/docs` (architecture, NATS, PKI, discovery, lifecycle, networking, ADR-001…005) as of 2026-12-12.
 
 | Page | Contents | State |
 |---|---|---|
@@ -13,3 +13,4 @@ System design, aligned with `saga-core/docs` (architecture, NATS, PKI, discovery
 | [07 Consensus and shared file](07-consensus-and-shared-file.md) | No replicas, sends vs reads, Raft for metadata only | Written |
 | [08 Hardware and software](08-hardware-and-software.md) | Containers, stack, versions | Written |
 | [09 Production target](09-production-target.md) | Gap list from dev stack to pilot | Written |
+| [10 Distributed system design](10-distributed-system-design.md) | Multi-layer PKI, certificate custody in JetStream, mTLS, PD/Raft, gRPC, JetStream, offline sync, backups, recovery, failure matrix | Written |
