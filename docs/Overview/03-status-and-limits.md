@@ -1,6 +1,6 @@
 # Status and limits
 
-**As of 2026-12-11 (PRD v0.6, `saga-core` at `2e7feca`).**
+**As of 2026-12-12 (PRD v0.6, `saga-core` at `f5d1669`).**
 
 **Current focus:** back-end for workflows and the assistant, then receiving handlers for product events (shares, runs, access requests) so hospitals exchange real data over the mesh. Configurable roles and permissions follow (D-23).
 
@@ -23,6 +23,10 @@
 | Direct NATS mesh: standalone JetStream per node over mTLS, `verify_and_map`, `OUT_<NODE>` streams, peer consumers, dead letters | [Back-end 04](../Back-end/04-sync-and-consensus.md) |
 | Dev PKI (offline root, per-node intermediate, 30-day service certs) and `mtls` package | [Architecture 05](../Architecture/05-security.md) |
 | Docker Compose for 3 hospitals with outage drills; integration and chaos tests | [Operations](../Operations/00-README.md) |
+| PD: Raft metadata service, bootstrap, join with auto-approval, learners and voters (3 or 5), leases, revocation list, decommission, admin certificates | [Architecture 06](../Architecture/06-network-and-connectivity.md) |
+| Discovery: nodes watch their PD, cache membership on disk, reconcile `peers`, consumers, peer links and NATS permissions (config reload) | [Back-end 04](../Back-end/04-sync-and-consensus.md) |
+| Backups: WAL archive and base backups, age encryption, signed sidecars, rendezvous placement (RF/W), re-replication, retention, quotas | [Operations 05](../Operations/05-backup-restore-troubleshooting.md) |
+| Recovery: certificate-only revoke, re-admission, `saga-restore` (PITR, dry-run), restore / decommission / PD quorum-loss drills, retention alerts | [Operations 05](../Operations/05-backup-restore-troubleshooting.md) |
 | Product decisions D-01…D-28; technical decisions TD-01…TD-12 | [Decision log](../Decisions/01-decision-log.md) |
 
 ## Not built yet
@@ -32,16 +36,18 @@
 | Workflows and assistant API | Those screens and the network map run on browser mock data |
 | Receiving handlers for product events | Only `ping` crosses hospitals; other types are dead-lettered |
 | gRPC live reads | Another hospital's record cannot be read live |
-| PD (Raft), discovery, leases, revocation list, join | Membership is static `PEERS`; adding a node needs a restart |
 | Certificate renewal, firewall automation, WireGuard | Manual (`make certs-renew`) or absent |
-| Backups, encryption at rest | None |
+| Encryption at rest | None |
 | Configurable roles (D-23) | Fixed role list and admin flag |
 
 ## Known limits of the design
 
 - Reading another hospital's data needs that hospital online, unless the data was sent earlier (D-27).
 - The direct mesh grows quadratically; revisit the hub-plus-leaf alternative beyond about 5–6 hospitals.
-- Sends to a hospital offline longer than 30 days expire on the sender.
+- Sends to a hospital offline longer than 30 days expire on the sender; an alert fires at 80 % and expired sends are recorded for the sender.
+- A restore loses transactions after the last WAL segment that reached a replica (about a minute).
+- PD's HTTP status port (`/members`, `/status`) is unauthenticated; it reveals the member list (read-only).
+- Recovery drills destroy dev state and are a release gate, not a nightly CI job.
 
 ## Known limits of the research
 

@@ -35,31 +35,32 @@ Each layer depends on the one below. A node that is reachable but has no valid i
 
 Switching modes only changes the addresses registered in PD; certificates and code are unaffected as long as the SANs cover the new addresses.
 
-## Discovery: PD (planned)
+## Discovery: PD
 
-PD tells each node which other nodes exist, how to reach their gRPC, NATS and PD endpoints, whether they are alive and whether they are revoked. **PD is never on the data path.**
+PD tells each node which other nodes exist, how to reach their gRPC, NATS, PD and backup endpoints, whether they are alive and whether they are revoked. **PD is never on the data path.**
 
-- One PD per hospital, separate container; Raft (`go.etcd.io/raft/v3`) with PreVote and CheckQuorum, WAN-tuned timeouts, WAL and snapshots on a volume.
-- 3–5 voters; every other hospital is a learner. Never 2 voters (two voters fail twice as often as one without tolerating a failure).
-- Member record: `node_id`, `grpc_addr`, `nats_addr`, `pd_addr`, `ca_fingerprint`, `status` (`approved`, `revoked`), `lease_expires_at`.
-- Liveness: lease renewed ~every 10 s, TTL ~30 s. Expired lease = **down** (consumers kept, gRPC marked unreachable). **Revoked** = consumers and permissions deleted, connections refused.
-- Nodes watch their local PD and cache the member list on disk. Without PD quorum, nodes keep sending and receiving with the cached list; only joins, removals and status changes wait.
+- One PD per hospital, separate container; Raft (`go.etcd.io/raft/v3`) with PreVote and CheckQuorum, WAL and snapshots on a volume.
+- 3 or 5 voters; every other hospital is a learner. Never 2 voters (two voters fail twice as often as one without tolerating a failure). Admin `promote`/`demote` refuse any other count.
+- Member record: `node_id`, PD/gRPC/NATS/backup addresses, profile (name, city, coordinates), `status` (`approved`, `revoked`, `removed`), voter, `ca_fingerprint`, lease expiry, `down`.
+- Liveness: lease renewed every 10 s, TTL 30 s. Expired lease = **down** (consumers kept). **Revoked/removed** = consumers deleted, NATS user removed, connections refused.
+- Each node backend watches its local PD over mTLS (`Watch`), caches the member list on disk and reconciles `peers`, consumers, peer links and NATS permissions from it. Without PD quorum, nodes keep exchanging with the cached list (`/healthz` `cluster.source = cache`).
 - Discovery says where to connect; mTLS proves who answered, so a wrong PD entry cannot make a node trust an impostor.
 
-**Today:** membership is the static `PEERS` variable (`node-b=grpc.node-b.saga:9090|tls://nats.node-b.saga:4232,...`). `store.SyncPeers` upserts it into the local `peers` table at startup and marks missing peers removed. NATS permissions are generated from `PEERS` when the NATS container starts, so a membership change needs a restart.
+Details: [saga-core service-discovery](https://github.com/Saga-comic-sans/saga-core/blob/master/docs/service-discovery.md), [node-lifecycle](https://github.com/Saga-comic-sans/saga-core/blob/master/docs/node-lifecycle.md).
 
-## Node lifecycle (planned)
+## Node lifecycle
 
 | Step | What happens |
 |---|---|
-| Bootstrap | First node only: `PD_BOOTSTRAP=true` creates the Raft cluster. Off by default; two bootstraps would create two clusters that never merge |
+| Bootstrap | First node only: `PD_BOOTSTRAP=true` creates the Raft cluster with itself as the only voter. Refused when seeds are configured; two bootstraps would create two clusters |
 | Identity | New node generates its intermediate key and CSR; an admin signs it offline. Signing is the approval |
-| Provisioning bundle | Signed bundle: root cert, node intermediate, seed list exported from current PD members (ADR-003). Fallback: DNS `_pd._tcp`, then static config |
-| Join | Node calls `Join` on a seed; seed forwards to the leader; leader verifies chain, expiry, revocation, name = node id; adds node as **learner**, status `approved` |
-| Connect | Existing nodes create consumers and permissions for the new node; it does the same and starts renewing its lease |
-| Grow | 2nd node stays learner; at 3 nodes, nodes 2 and 3 are promoted (3 voters); optionally up to 5 |
-| Restart | Rejoins with persisted Raft state and cached member list; no join request |
-| Removal | Intermediate added to revocation list → connections dropped, consumers deleted, joins refused, record `revoked` |
+| Admission bundle | `ca.crt`, `root.crt`, `backup.pub`, `seeds.json` (from `--seeds` or a running PD's `/members`), manifest |
+| Join | PD calls `Join` on the first seed that answers; a seed forwards to the leader with the node's certificate chain; the leader verifies chain, expiry, revocation, SPIFFE id = node id; adds the node as **learner**, status `approved` |
+| Connect | Every node's reconciler creates a `to-<new>` consumer, a peer link and a NATS user for it within seconds, no restarts |
+| Grow | Learners are promoted by an admin (`POST /members/{id}/promote`); 1 → 3 promotes two at once |
+| Restart | Restarts from its Raft state; seeds are not used |
+| Re-admission | After `revoke-intermediate`, a destroyed node joins again under the same id with a new certificate; peers keep its consumers and queued messages ([Operations 05](../Operations/05-backup-restore-troubleshooting.md)) |
+| Decommission | `POST /members/{id}/decommission {"new_owner"}`: revoke, record ownership transfer (applied once on every node), remove from Raft, promote a learner if it was a voter |
 
 A node's local stack works before it joins; joining only enables exchange with other hospitals.
 
@@ -71,7 +72,7 @@ A node's local stack works before it joins; joining only enables exchange with o
 | One pair link cut | The two nodes keep working with everyone else; sends between them wait |
 | Hospital fully isolated | Local work continues; outgoing sends queue in its own NATS (publish is local); live reads of other hospitals show **unavailable** |
 | PD without quorum | Exchange continues on the cached member list; membership changes wait |
-| Receiver offline > 30 days | Unread sends expire from the sender's stream; planned: lag alerts well before, expired sends surfaced as **failed** |
+| Receiver offline > 30 days | Unread sends expire from the sender's stream; an alert fires at 80 % of retention and expired sends are recorded for the sender (`outbox_expired`) |
 
 ## Local development
 

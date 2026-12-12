@@ -47,6 +47,12 @@
 | PD | Placement/metadata service: Raft cluster storing members, addresses, certificate fingerprints, leases, revocation list; never patient data |
 | Voter / learner | PD member that votes in Raft (3–5) / one that only receives the log |
 | Lease | Liveness timer each node renews in PD; expired = down |
+| Base backup | Full copy of a hospital's database at one moment (`pg_basebackup`, daily) |
+| WAL segment | 16 MB file of every database change since the previous one; archived about every minute and replayed on top of a base backup |
+| Backup agent | Per-hospital process (`saga-backup`) that encrypts, signs and pushes its node's backups to peers and stores peers' backups |
+| Backup replica | A hospital holding another hospital's encrypted backups; chosen by rendezvous placement, `RF` per owner (default 2) |
+| Re-admission | Bringing a destroyed node back under the same node id with a new certificate, after revoking only the old one |
+| `saga-restore` | Tool that rebuilds a node's database from the copies on its replicas |
 | Root CA / intermediate | Offline network trust anchor / per-node CA limited to that node's names |
 | mTLS | Mutual TLS: both sides present and verify certificates |
 | SPIFFE ID | Service identity in a certificate: `spiffe://saga/<node>/<service>` |

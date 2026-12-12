@@ -20,11 +20,13 @@ backend/
 │   │   ├── inbox/            Process: idempotent apply in one transaction
 │   │   ├── natsio/           JetStream setup, NATS publisher, peer consumers, dead letters, status
 │   │   ├── seed/             demo data (SAGA_DEMO=1)
+│   │   ├── cluster/          watches PD, caches membership, reconciler (peers, consumers, links, NATS users)
 │   │   ├── grpc/             live reads between nodes (planned; package comment only)
 │   │   └── workflow/         workflow runs and sagas (planned)
-│   ├── pd/{raftnode,transport,fsm,api}/   Raft metadata service (planned)
+│   ├── pd/{raftnode,transport,fsm,api,server}/   Raft metadata service: membership, leases, revocation, admin, Watch
+│   ├── backup/           backup agent: queue, age encryption, placement, storage, backup/v1, re-replication, restore planning
 │   ├── platform/
-│   │   ├── config/           env config: NODE_ID, PEERS, DATABASE_URL, NATS_URL, TLS_*
+│   │   ├── config/           env config for node, pd and backup
 │   │   ├── log/              slog JSON logger
 │   │   ├── mtls/             TLS 1.3 server/client configs, revocation hook, peer identity, hot reload
 │   │   ├── hlc/              hybrid logical clock

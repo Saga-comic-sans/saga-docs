@@ -40,14 +40,17 @@ Full records live in [`saga-core/docs/adr/`](https://github.com/Saga-comic-sans/
 | ID | Date | Decision | Source | State |
 |---|---|---|---|---|
 | TD-01 | 2026-12-11 | Offline root CA; one name-constrained intermediate CA per node; 30-day service certificates (`grpc`, `nats`, `pd`, `backup`) with DNS and SPIFFE names | ADR-001 | Dev hierarchy built; renewal planned |
-| TD-02 | 2026-12-11 | Signing a node's intermediate is the approval to join; the PD leader re-verifies the chain (auto-approval) | ADR-002 | Planned |
-| TD-03 | 2026-12-11 | Seeds delivered in a signed provisioning bundle; fallback DNS `_pd._tcp`, then static config | ADR-003 | Planned |
+| TD-02 | 2026-12-11 | Signing a node's intermediate is the approval to join; the PD leader re-verifies the chain (auto-approval) | ADR-002 | Built (#29) |
+| TD-03 | 2026-12-11 | Seeds delivered in the admission bundle (`seeds.json`) or `PD_SEEDS`; DNS `_pd._tcp` fallback not built | ADR-003 | Built (#29) |
 | TD-04 | 2026-12-11 | Direct connections with firewall allowlists by default; WireGuard optional (NAT, hidden ports); Headscale if no port can open | ADR-004 | Planned |
-| TD-05 | 2026-12-11 | No replicas; live reads over gRPC, targeted sends over NATS; one node id format; `peers` is a local projection from `PEERS` (PD later) | ADR-005 (D-27, D-28) | Built (migration 00012) |
+| TD-05 | 2026-12-11 | No replicas; live reads over gRPC, targeted sends over NATS; one node id format; `peers` is a local projection of PD membership | ADR-005 (D-27, D-28) | Built (migration 00012) |
 | TD-06 | 2026-12-11 | **Direct NATS mesh**: one standalone JetStream server per node, stream `OUT_<NODE>`, subjects `saga.<from>.to.<to>.<type>`, durable consumer `to-<peer>` created by the sender; `verify_and_map` permissions; no hub, leaf or cluster (replaces the earlier hub + leaf scaffold) | `nats-architecture.md`, PR #35 | Built |
 | TD-07 | 2026-12-11 | Transactional outbox + relay (LISTEN/NOTIFY, 30 s tick, ordered, advisory lock) and idempotent inbox; poison messages to `dead_letters` after 5 deliveries | `events.md`, PRs #27, #35 | Built |
 | TD-08 | 2026-12-11 | Hybrid logical clock (48 bits ms + 16 bits counter), max drift 1 min, seeded from outbox/inbox | `events.md` | Built |
-| TD-09 | 2026-12-11 | Raft (`go.etcd.io/raft/v3`) only for PD metadata; 3–5 voters, rest learners; never 2 voters | `service-discovery.md` | Planned |
+| TD-09 | 2026-12-11 | Raft (`go.etcd.io/raft/v3`) only for PD metadata; 3 or 5 voters, rest learners; never 2 voters | `service-discovery.md` | Built (#33, #29) |
 | TD-10 | 2026-12-11 | Stack: Go 1.27, PostgreSQL 16, goose, sqlc on pgx/v5, oapi-codegen, gRPC/buf; Vite + React 19 SPA (not Next.js), TanStack Router and Query, Tailwind v4 | `architecture.md`, `guides/` | Built |
 | TD-11 | 2026-12-11 | The OpenAPI spec is the single HTTP contract; Go models and web types are generated from it | `guides/contracts.md` | Built |
-| TD-12 | 2026-12-11 | Backups: pgBackRest or WAL-G, pushed to 1–2 peers over gRPC, encrypted with the owner's age key | `architecture.md` | Planned |
+| TD-12 | 2026-12-12 | Backups: own agent (`saga-backup`), WAL archive + `pg_basebackup`, age-encrypted and signed, pushed over gRPC to RF peers by rendezvous placement; PD holds placement only (pgBackRest/WAL-G not used) | `backups.md` | Built (#31) |
+| TD-13 | 2026-12-12 | Nodes take membership from PD (watch + disk cache + reconciler); static `PEERS` only for tests | `service-discovery.md` | Built (#30) |
+| TD-14 | 2026-12-12 | NATS peer permissions follow PD by rewriting a users file and reloading NATS (not auth callout) | ADR-006 | Built (#30) |
+| TD-15 | 2026-12-12 | Recovery: rejoin before restore; revoke only the old intermediate; re-admit under the same id; `saga-restore` picks a verified chain across replicas | `recovery.md` | Built (#32) |

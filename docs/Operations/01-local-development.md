@@ -29,6 +29,8 @@ Open http://localhost:3001, :3002 and :3003 (one console per hospital). With `SA
 | web | 3001 | 3002 | 3003 |
 | node HTTP | 8081 | 8082 | 8083 |
 | pd HTTP | 7081 | 7082 | 7083 |
+| pd admin (HTTPS) | 7441 | 7442 | 7443 |
+| backup agent HTTP | 9181 | 9182 | 9183 |
 | postgres | 5441 | 5442 | 5443 |
 | nats client (mTLS) | 4231 | 4232 | 4233 |
 | nats monitoring | 8231 | 8232 | 8233 |
@@ -58,6 +60,10 @@ Postgres dev credentials: `saga` / `saga`, database `saga`. NATS client ports ne
 | `make new-feature NAME=patients` | Scaffold a web feature |
 | `make hooks` | Enable git hooks for this clone |
 | `make check` | The quality gate ([04](04-testing-and-ci.md)) |
+| `make recover NODE=node-b` | Recover a destroyed node after revoke + re-admit ([05](05-backup-restore-troubleshooting.md)) |
+| `make drill-restore NODE=node-b` | Destroy, re-admit, recover and verify a node (dev only) |
+| `make drill-decommission NODE=… NEW_OWNER=node-a` | Decommission drill |
+| `make drill-pd-quorum SURVIVOR=node-a` | Lose two PD voters and recover from the third (dev only) |
 
 ## Outage drills
 

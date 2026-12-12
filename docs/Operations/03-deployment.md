@@ -8,7 +8,7 @@ Start order (compose dependencies and healthchecks):
 
 1. `postgres` (healthy) → `migrate` (goose, one-shot).
 2. `certs` (one-shot: installs the backend's `grpc` chain, key and root for uid 65532) and `certs-pd`.
-3. `nats` (config generated from `NODE_ID` and `PEERS`).
+3. `nats` (config from `NODE_ID`; peer users written by the node backend from PD).
 4. `node` (`/node`, distroless, non-root): connects to Postgres and NATS, runs `natsio.Setup` (stream `OUT_<NODE>` + one consumer per peer), starts the relay and one consumer per peer, serves HTTP. `/node healthcheck` is the container healthcheck.
 5. `pd` (`/pd`), `web` (nginx serving the SPA, proxying `/api/` to the node).
 
@@ -19,15 +19,15 @@ Images: [Architecture 08](../Architecture/08-hardware-and-software.md).
 | Step | Dev stack | Target (planned) |
 |---|---|---|
 | Identity | `make certs-node NODE=node-d` signs its intermediate with the dev root and issues service certs | Node generates its key and CSR; admin signs offline; signing = approval (ADR-002) |
-| Membership | Add `node-d` to every node's `PEERS`, add compose services and pair networks, restart NATS and nodes | Signed provisioning bundle with seeds; `Join` through a seed; PD leader admits it as learner; others create consumers and permissions automatically |
+| Membership | `make certs-node NODE=node-d`, start its stack with `PD_SEEDS`; it joins as a learner and every node connects to it without restarts | Same, with the admission bundle's `seeds.json` |
 | Network | Docker pair networks | Firewall allowlists (or WireGuard) updated from PD |
 
 Existing nodes' certificates are untouched when a node is added; the new node is trusted through the root alone.
 
 ## Removing a hospital
 
-- Dev: remove it from `PEERS` (rows in `peers` are kept and marked removed) and restart.
-- Target: add its intermediate to PD's revocation list; every node drops its connections and consumers at the next handshake.
+- `POST /members/<node>/revoke` (or `decommission` with a new owner) on any PD, with an admin certificate: every node deletes its consumers and peer link and removes its NATS user; rows in `peers` are kept and marked removed.
+- To replace a destroyed node's identity but keep the node, use `revoke-intermediate` and re-admit it ([05](05-backup-restore-troubleshooting.md)).
 
 ## Certificates
 

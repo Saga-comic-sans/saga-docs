@@ -16,7 +16,7 @@ The machinery behind a send: outbox → relay → NATS → peer consumer → inb
 | 8. Apply | `inbox.Process` | Merges HLC (refuses > 1 min ahead); one tx: insert `inbox(event_id)` + handler; duplicate → skip | Built |
 | 9. Ack | Consumer | Double ack, only after commit | Built |
 
-The **sender creates the consumers** at startup (`natsio.Setup`, idempotent): its own stream and one `to-<peer>` consumer per peer. Peers therefore never need create permissions, and each receiver's position is stored on the sender's server, so it resumes exactly where it stopped after any outage.
+The **sender creates the consumers**: its own stream at startup, and one `to-<peer>` consumer per approved PD member, created and deleted by its reconciler (`internal/node/cluster`). Peers therefore never need create permissions, and each receiver's position is stored on the sender's server, so it resumes exactly where it stopped after any outage.
 
 ## Names
 
@@ -37,7 +37,7 @@ Each NATS server requires TLS 1.3 and a client certificate; the client's DNS SAN
 | `grpc.<self>.saga` (own backend) | Full, on its own server |
 | `grpc.<peer>.saga` (each peer's backend) | Publish only `$JS.API.CONSUMER.INFO.OUT_<SELF>.to-<peer>`, `$JS.API.CONSUMER.MSG.NEXT.OUT_<SELF>.to-<peer>`, `$JS.ACK.OUT_<SELF>.to-<peer>.>`; subscribe `_INBOX.>` |
 
-A peer cannot publish to `saga.>`, read another peer's consumer or create consumers. Users are generated from `PEERS` by `deploy/nats/entrypoint.sh` at container start.
+A peer cannot publish to `saga.>`, read another peer's consumer or create consumers. The node backend writes these users from its PD snapshot into a file the NATS container includes; NATS reloads within about 2 s when it changes, disconnecting removed users ([ADR-006](https://github.com/Saga-comic-sans/saga-core/blob/master/docs/adr/006-nats-permissions-follow-pd.md)).
 
 ## Poison messages
 
@@ -57,10 +57,10 @@ Order is emit time, not commit time: of two concurrent transactions, the one sta
 | Receiver offline | Messages wait in each sender's `OUT_` stream; consumers resume from stored positions |
 | One pair link cut | Others unaffected; sends between the pair wait |
 | Partial partition (a↔b, not c) | a's sends to c wait; nothing forwarded through b |
-| PD without quorum | Sends continue on the cached peer list (today: static `PEERS`) |
+| PD without quorum | Sends continue on the cached member list |
 | Relay crash after publish, before mark | Re-published; `Nats-Msg-Id` dedup within 2 min, inbox beyond |
 | Consumer crash before ack | Redelivered; inbox makes the retry a no-op if the first attempt committed |
-| Receiver offline > 30 days | Sends expire from the sender's stream; planned lag alerts and **failed** status |
+| Receiver offline > 30 days | Sends expire from the sender's stream; alert at 80 % of `STREAM_MAX_AGE`, expired sends recorded in `outbox_expired` for the sender |
 
 These are exercised by `backend/test/chaos` against the running stack (`make partition`, `heal`, `cut`, `link`, restarts).
 
@@ -68,9 +68,9 @@ These are exercised by `backend/test/chaos` against the running stack (`make par
 
 `GET /healthz` reports DB and NATS status, the `OUT_` stream, every peer (reachable, pending messages), `outbox.unpublished` and `outbox.oldest_age_seconds`. `DeletePublishedOutboxOlderThan` and `DeleteInboxOlderThan` prune in bounded batches; no job runs them yet.
 
-## Consensus (PD only, planned)
+## Consensus (PD only)
 
-Raft (`go.etcd.io/raft/v3`) across PD instances, metadata only: members, addresses, CA fingerprints, leases, revocation list, backup locations. 3–5 voters, others learners; PreVote and CheckQuorum; WAL and snapshots on a volume. A minority PD serves stale reads and rejects writes; nodes keep working on their cached view. Details: [Architecture 06](../Architecture/06-network-and-connectivity.md#discovery-pd-planned).
+Raft (`go.etcd.io/raft/v3`) across PD instances, metadata only: members, addresses, profiles, CA fingerprints, leases, revocation list, ownership transfers, backup placement reports. 3 or 5 voters, others learners; PreVote and CheckQuorum; WAL and snapshots on a volume. A minority PD serves stale reads and rejects writes; nodes keep working on their cached view. Details: [Architecture 06](../Architecture/06-network-and-connectivity.md#discovery-pd).
 
 ## Alternatives considered
 
@@ -85,7 +85,6 @@ Raft (`go.etcd.io/raft/v3`) across PD instances, metadata only: members, address
 
 ## Open items
 
-1. NATS permissions on membership change need a restart; config reload or auth callout undecided.
 2. Whether one target's failing publish may block the others (order is global today).
 3. `inbox.origin_peer` keeps its old name; business tables use `origin_peer_id`.
 4. Retention job not scheduled.

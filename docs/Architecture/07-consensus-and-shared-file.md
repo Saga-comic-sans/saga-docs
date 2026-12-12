@@ -20,7 +20,7 @@ How hospitals agree, and how a patient's information reaches another hospital. T
 |---|---|---|
 | A hospital's own records | That hospital alone | One Postgres transaction (CP inside the hospital) |
 | Data received from another hospital | The receiver, as its own row | Inbox + apply in one transaction; `origin_peer_id` = sender |
-| Network membership, addresses, revocation, leases | A majority of PD voters | Raft (planned) |
+| Network membership, addresses, revocation, leases, backup placement | A majority of PD voters | Raft (PD) |
 
 There is **no consensus protocol for patient data**. Raft fits metadata because it changes rarely and can wait for a majority. It does not fit patient data: a partitioned hospital would be in the minority and unable to write, which breaks the offline requirement.
 

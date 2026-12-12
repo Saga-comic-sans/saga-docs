@@ -6,10 +6,10 @@ How SAGA protects identities, links, data and access. Sources: `saga-core/docs/p
 
 | Threat | Answer | State |
 |---|---|---|
-| A stranger connects to a hospital's NATS, gRPC or PD port | mTLS: client certificate must chain to the network root; firewall allowlist on top | NATS built; gRPC/PD planned |
+| A stranger connects to a hospital's NATS, gRPC or PD port | mTLS: client certificate must chain to the network root; firewall allowlist on top | NATS and PD built; gRPC planned |
 | A compromised node issues certificates for other nodes | Each node's intermediate CA is name-constrained to `*.<node>.saga`; SPIFFE ID must match the DNS SAN | Built (`mtls`, dev PKI) |
 | Stolen root key | Root key is offline (air-gapped machine or hardware key), never on a node | Process; dev stands in with `deploy/pki/out/offline/` |
-| A node must be removed | Its intermediate goes on PD's revocation list, checked on every handshake (including resumed sessions) | Hook built (`WithRevocation`), list planned |
+| A node must be removed | Its intermediate goes on PD's revocation list (`revoke`, or `revoke-intermediate` to replace a destroyed node's identity), checked in PD and node handshakes; NATS access removed by the users-file reload | Built |
 | A peer reads another peer's messages | NATS `verify_and_map`: each peer may only read its own consumer `to-<peer>` on each server | Built |
 | A peer forges a send | Consumer checks envelope `origin` = the peer whose server it reads, and target = self or `all`; otherwise dead-lettered | Built |
 | Replayed or duplicated send | `Nats-Msg-Id` dedup (2-minute window) + inbox unique `event_id` | Built |
@@ -18,7 +18,7 @@ How SAGA protects identities, links, data and access. Sources: `saga-core/docs/p
 | Tampering with the audit trail | Hash-chained `audit_events`; `GET /api/v1/audit/verify` walks the chain | Built |
 | Peer reads a record without a reason | Cross-hospital access only through a share with purpose and expiry (D-16, D-24) | Shares built; gRPC reads planned |
 | Patient data sent to AI tools | Assistant answers from node data only, never sends data out (D-18) | Assistant API planned (UI on mock) |
-| Backups readable by the hosting peer | Segments encrypted with the owner's age key; signed with the `backup` service key | Planned (keys exist) |
+| Backups readable by the hosting peer | Every file encrypted with the owner's age public key (private key offline); signed sidecar checked by replicas and by `saga-restore` | Built |
 | Disk theft | Encryption at rest | Planned |
 
 ## Identity: certificate hierarchy
@@ -78,6 +78,6 @@ Renewed key pairs are picked up without a restart (file modification time checke
 | Item | Source |
 |---|---|
 | Automatic renewal of service certificates before 30 days | pki-and-mtls open question 1 |
-| Applying PD's revocation list inside NATS's handshake | pki-and-mtls open question 2 |
-| PD admin endpoint is plain HTTP in dev | architecture open question 3 |
+| NATS refuses a revoked peer because its user is removed, not by checking the revocation list in its handshake | ADR-006 |
+| PD status port (`/members`, `/status`) is plain, unauthenticated HTTP | service-discovery open question 1 |
 | Audit of cross-hospital reads (gRPC) | Planned with gRPC |

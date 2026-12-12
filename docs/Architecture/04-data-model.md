@@ -15,7 +15,7 @@ Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` a
 | `version` is a **local** optimistic-locking counter (`If-Match`, 409 on conflict), never compared between nodes; WorkflowDefinition `version` renamed `published_version` | `00012` |
 | Unique keys split: `mrn` and workflow `code` unique among local rows and per sender | `00012` |
 | References to another node's staff or departments in received data stored as **text**, never as foreign keys | ADR-005 |
-| One node id format `node-a` (`NODE_ID`); `peers` is a local projection of membership from `PEERS` (PD later); peer display profiles of other nodes are demo data (`profile_is_demo`) | ADR-005 |
+| One node id format `node-a` (`NODE_ID`); `peers` is a local projection of PD membership; other nodes' profiles come from PD | ADR-005 |
 | Dropped `peers.is_coordinator` and `node_settings.sync_interval_sec` (no coordinator node, no periodic sync) | `00012` |
 | **Sync envelope** rewritten as the send envelope (`to`, `occurred_at`; no cross-node `version`); added **DeadLetter** | `events.md`, `00014` |
 
@@ -74,7 +74,7 @@ Tags: **[UI]** built in the front-end · **[arch]** defined by the `saga-core` a
 | `status` | `local` (this hospital) · `online` · `syncing` · `offline` (filter: All / Online / Issues) |
 | `latency_ms`, `last_sync_at`, `last_seen_at`, `sync_progress` | `42 ms`, `last sync 1 min ago`, `syncing 64%`, `last seen 3 h ago`. Demo data today; to come from PD leases, per-peer consumer lag and gRPC [arch] |
 | `profile_is_demo` | True for other nodes' seeded profiles (name, city, coordinates, capacity) until PD and gRPC provide them [arch] |
-| `removed` | Peer no longer in `PEERS`; rows are never deleted [arch] |
+| `removed` | Member removed or revoked in PD; rows are never deleted [arch] |
 | `city` | `Oran` |
 | `public_key`, `endpoint` | Identity and address; see **Member** for the network view [arch] |
 | `is_self` | "this hospital" / "you" |

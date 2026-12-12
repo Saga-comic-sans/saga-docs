@@ -17,4 +17,4 @@ Hospital management for a network of Algerian hospitals. Every hospital runs its
 
 Research: [`reports/`](reports/) (full reports), [`research_notes/`](research_notes/) (raw notes), challenge brief PDF at the root.
 
-> **Status:** building. Front-end, node API and the direct mesh between hospitals run in the `saga-core` dev stack; workflows, assistant, live reads and PD are not built. See [Status and limits](docs/Overview/03-status-and-limits.md).
+> **Status:** building. Front-end, node API, the direct mesh between hospitals, PD (Raft membership), encrypted peer backups and recovery run in the `saga-core` dev stack; live reads and receiving handlers for product events are not built. See [Status and limits](docs/Overview/03-status-and-limits.md).
